@@ -35,6 +35,12 @@ export const eventsService = {
     return toEventDto(updated);
   },
 
+  async addSeats(id: string, seats: number): Promise<EventDto> {
+    const updated = await eventsRepo.addSeats(id, seats);
+    if (!updated) throw new NotFoundError("Event not found");
+    return toEventDto(updated);
+  },
+
   async delete(id: string): Promise<void> {
     if (await bookingsRepo.existsForEvent(id)) {
       throw new ConflictError(

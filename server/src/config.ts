@@ -9,6 +9,6 @@ export const config = {
     : process.env.DATABASE_URL ??
       "postgresql://postgres:postgres@localhost:5432/tickets",
   jwtSecret: process.env.JWT_SECRET ?? "dev-secret-do-not-use-in-prod",
-  jwtExpiresIn: "24h",
+  jwtExpiresIn: "24h" as const,
   port: Number(process.env.PORT ?? 3000)
 };

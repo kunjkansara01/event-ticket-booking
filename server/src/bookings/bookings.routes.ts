@@ -1,9 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireAdmin, type AuthenticatedRequest } from "../auth/middleware.js";
-import { NotFoundError } from "../errors.js";
-import { eventsRepo, toEventDto } from "../events/events.repo.js";
-import { pool } from "../db/pool.js";
+import { eventsService } from "../events/events.service.js";
 import { bookingsService } from "./bookings.service.js";
 
 const bookSchema = z.object({
@@ -27,7 +25,7 @@ eventBookingRouter.use(requireAuth);
 eventBookingRouter.post("/:id/book", async (req: AuthenticatedRequest, res, next) => {
   try {
     const { tickets } = bookSchema.parse(req.body);
-    const booking = await bookingsService.book(req.auth!.userId, req.params.id, tickets);
+    const booking = await bookingsService.book(req.auth!.userId, req.params.id!, tickets);
     res.status(201).json({ booking });
   } catch (err) {
     next(err);
@@ -40,15 +38,7 @@ eventBookingRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { seats } = addSeatsSchema.parse(req.body);
-      const { rows } = await pool.query(
-        `UPDATE events SET seats_available = seats_available + $2
-         WHERE id = $1
-         RETURNING id`,
-        [req.params.id, seats]
-      );
-      if (rows.length === 0) throw new NotFoundError("Event not found");
-      const event = await eventsRepo.findById(req.params.id);
-      res.json({ event: toEventDto(event!) });
+      res.json({ event: await eventsService.addSeats(req.params.id!, seats) });
     } catch (err) {
       next(err);
     }
@@ -69,7 +59,7 @@ bookingsRouter.get("/me", async (req: AuthenticatedRequest, res, next) => {
 
 bookingsRouter.post("/:id/cancel", async (req: AuthenticatedRequest, res, next) => {
   try {
-    const booking = await bookingsService.cancel(req.auth!.userId, req.params.id);
+    const booking = await bookingsService.cancel(req.auth!.userId, req.params.id!);
     res.json({ booking });
   } catch (err) {
     next(err);

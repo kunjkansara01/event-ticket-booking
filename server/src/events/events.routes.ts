@@ -61,7 +61,7 @@ eventsRouter.get("/search", async (req, res, next) => {
 eventsRouter.put("/:id", requireAdmin, async (req, res, next) => {
   try {
     const patch = baseEventSchema.partial().parse(req.body);
-    res.json({ event: await eventsService.update(req.params.id, patch) });
+    res.json({ event: await eventsService.update(req.params.id!, patch) });
   } catch (err) {
     next(err);
   }
@@ -69,7 +69,7 @@ eventsRouter.put("/:id", requireAdmin, async (req, res, next) => {
 
 eventsRouter.delete("/:id", requireAdmin, async (req, res, next) => {
   try {
-    await eventsService.delete(req.params.id);
+    await eventsService.delete(req.params.id!);
     res.status(204).end();
   } catch (err) {
     next(err);

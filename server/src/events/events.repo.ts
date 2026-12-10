@@ -149,6 +149,17 @@ export const eventsRepo = {
     return rows[0] ?? null;
   },
 
+  /** Increment seats; returns the updated row or null when the event is unknown. */
+  async addSeats(id: string, seats: number): Promise<EventRow | null> {
+    const { rows } = await pool.query<EventRow>(
+      `UPDATE events SET seats_available = seats_available + $2
+       WHERE id = $1
+       RETURNING ${COLUMNS}`,
+      [id, seats]
+    );
+    return rows[0] ?? null;
+  },
+
   async delete(id: string): Promise<boolean> {
     const { rowCount } = await pool.query("DELETE FROM events WHERE id = $1", [id]);
     return (rowCount ?? 0) > 0;

@@ -1,0 +1,106 @@
+# Architecture
+
+## The headline decision: a modular monolith, not microservices
+
+This system deliberately ships as **one API service + one database**, partitioned internally
+into three strictly-bounded modules. That is a considered trade-off, not a shortcut:
+
+1. **Seat inventory is a transactional problem.** The core invariant — *never sell a seat
+   twice* — is enforced with one ACID transaction around "check seats → decrement → write
+   booking". Splitting Events and Bookings into separate services would turn that invariant
+   into a distributed-systems problem (sagas, compensation, eventual consistency) with zero
+   benefit at this scale.
+2. **Operational simplicity.** One `docker compose up`, one deploy unit, one thing to monitor.
+3. **Microservices are an org-scaling tool, not a performance tool.** This codebase keeps the
+   option open: each module has its own routes → service → repository stack and modules only
+   talk through service interfaces, so a module boundary *is* a future service boundary.
+
+## How it scales anyway
+
+| Concern | Mechanism |
+|---|---|
+| API throughput | Stateless JWT auth → run N replicas behind a load balancer; no sticky sessions |
+| Overselling under concurrency | Atomic conditional `UPDATE … WHERE seats_available >= n` (row-level lock held only for the transaction); proven by a 20-parallel-bookings test |
+| Search | B-tree indexes on `starts_at`, `category`, `price`; `ILIKE` on name/venue is fine at this scale — the upgrade path is `pg_trgm` or Postgres full-text search, then a search engine |
+| Read load | Event listings are cacheable (CDN/Redis) since they change only on admin writes and bookings |
+| Growth path | Extract `bookings` into its own service along the existing module seam; introduce an outbox/event stream for booking-confirmation side effects (email, analytics) |
+
+## Backend layering
+
+```
+HTTP request
+   │
+   ▼
+routes        Zod validation, auth middleware, HTTP concerns — zero business logic, zero SQL
+   │
+   ▼
+services      Business rules: unique event code, booking/cancellation invariants, transactions
+   │
+   ▼
+repositories  All SQL, fully parameterized; row ↔ DTO mapping
+   │
+   ▼
+PostgreSQL    Constraints as the last line of defence (UNIQUE, CHECK ≥ 0, FKs)
+```
+
+- **Typed domain errors** (`ConflictError`, `UnauthorizedError`, …) are thrown anywhere and
+  mapped to HTTP codes in one central error handler — controllers stay clean, status codes stay
+  consistent (400/401/403/404/409).
+- **Defence in depth:** every business rule checked in the service layer is *also* a database
+  constraint (`UNIQUE event_code`, `CHECK seats_available >= 0`, `CHECK tickets >= 1`), so even
+  a future code bug cannot corrupt inventory.
+- **No ORM by choice:** plain SQL through `node-postgres` keeps the locking semantics visible
+  and reviewable — the two queries that matter (seat claim, booking-row lock) are exactly where
+  you can read them.
+
+## The booking transaction (the heart of the system)
+
+```sql
+BEGIN;
+  SELECT ... FROM events WHERE id = $1;                 -- price + start time
+  UPDATE events SET seats_available = seats_available - $n
+   WHERE id = $1 AND seats_available >= $n;             -- atomic claim; 0 rows ⇒ reject
+  INSERT INTO bookings (user_id, event_id, tickets, total_price) ...;
+COMMIT;  -- any failure rolls back: seats are never lost, bookings never orphaned
+```
+
+Cancellation mirrors it with `SELECT … FOR UPDATE` on the booking row, so two concurrent
+cancels of the same booking can never both run — one waits, then fails on `ALREADY_CANCELLED`
+— and seats are restored exactly once.
+
+## Data model
+
+```
+users              events                     bookings
+─────              ──────                     ────────
+id (uuid)          id (uuid)                  id (uuid)
+name               event_code  UNIQUE         user_id   → users
+email UNIQUE       name, venue                event_id  → events
+password_hash      category    CHECK enum     tickets   CHECK >= 1
+role  CHECK enum   starts_at   (indexed)      total_price   -- price × tickets, captured at booking time
+                   price       CHECK >= 0     status    CHECK confirmed|cancelled
+                   seats_available CHECK >= 0 booked_at, cancelled_at
+```
+
+`total_price` is denormalized on purpose: the spec requires the price *at the time of booking*,
+so later price changes must not rewrite booking history.
+
+## Frontend
+
+React 18 + Vite + TypeScript + Tailwind v4. TanStack Query owns server state: every booking,
+cancellation or admin write invalidates the `events`/`bookings` caches so seat counts on screen
+stay honest. Auth state lives in a context hydrated from `/api/auth/me`; routes are guarded
+(admin console requires the admin role). Pure booking rules (`canBook`, `totalPrice`) live in
+`lib/events.ts` where they are unit-testable without rendering.
+
+## Testing strategy
+
+| Layer | Tool | What it proves |
+|---|---|---|
+| API integration (62 tests) | Vitest + Supertest + real Postgres | Every endpoint, every business rule, every error code — against real constraints and transactions |
+| Concurrency | 20 parallel bookings vs 10 seats | The oversell guard works under race conditions, not just in sequence |
+| UI components (8 tests) | Vitest + React Testing Library | Booking button states (sold out / started), ticket stepper clamping, live total |
+| CI | GitHub Actions + Postgres service | The suite is reproducible, not works-on-my-machine |
+
+Integration tests run against a real database rather than mocks because the database behaviour
+(unique violations, conditional updates, row locks) *is* the logic under test.

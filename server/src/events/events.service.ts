@@ -1,3 +1,4 @@
+import { bookingsRepo } from "../bookings/bookings.repo.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import {
   eventsRepo,
@@ -35,6 +36,12 @@ export const eventsService = {
   },
 
   async delete(id: string): Promise<void> {
+    if (await bookingsRepo.existsForEvent(id)) {
+      throw new ConflictError(
+        "EVENT_HAS_BOOKINGS",
+        "This event has bookings and cannot be deleted"
+      );
+    }
     const deleted = await eventsRepo.delete(id);
     if (!deleted) throw new NotFoundError("Event not found");
   }

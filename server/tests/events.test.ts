@@ -1,0 +1,252 @@
+import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
+import request from "supertest";
+import { buildApp } from "../src/app.js";
+import { ensureSchema, truncateAll, closePool } from "./helpers/db.js";
+import { createAdmin, createUser } from "./helpers/auth.js";
+import { eventPayload, pastEventPayload } from "./helpers/events.js";
+
+const app = buildApp();
+
+let admin: Awaited<ReturnType<typeof createAdmin>>;
+let user: Awaited<ReturnType<typeof createUser>>;
+
+beforeAll(ensureSchema);
+beforeEach(async () => {
+  await truncateAll();
+  admin = await createAdmin();
+  user = await createUser();
+});
+afterAll(closePool);
+
+const asAdmin = () => `Bearer ${admin.token}`;
+const asUser = () => `Bearer ${user.token}`;
+
+async function createEvent(overrides: Record<string, unknown> = {}) {
+  return request(app)
+    .post("/api/events")
+    .set("Authorization", asAdmin())
+    .send(eventPayload(overrides));
+}
+
+describe("POST /api/events", () => {
+  it("lets an admin create an event with all required fields", async () => {
+    const payload = eventPayload({ eventCode: "ROCK-2026" });
+    const res = await request(app)
+      .post("/api/events")
+      .set("Authorization", asAdmin())
+      .send(payload);
+
+    expect(res.status).toBe(201);
+    expect(res.body.event).toMatchObject({
+      eventCode: "ROCK-2026",
+      name: payload.name,
+      venue: payload.venue,
+      category: "concert",
+      price: 1499.5,
+      seatsAvailable: 100
+    });
+    expect(res.body.event.id).toBeTypeOf("string");
+    expect(new Date(res.body.event.startsAt).toISOString()).toBe(payload.startsAt);
+  });
+
+  it("rejects a non-admin user with 403", async () => {
+    const res = await request(app)
+      .post("/api/events")
+      .set("Authorization", asUser())
+      .send(eventPayload());
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects an unauthenticated request with 401", async () => {
+    const res = await request(app).post("/api/events").send(eventPayload());
+    expect(res.status).toBe(401);
+  });
+
+  it.each([
+    ["unknown category", { category: "circus" }],
+    ["negative price", { price: -5 }],
+    ["negative seats", { seatsAvailable: -1 }],
+    ["fractional seats", { seatsAvailable: 10.5 }],
+    ["missing name", { name: "" }],
+    ["invalid date", { startsAt: "not-a-date" }]
+  ])("rejects %s with 400", async (_label, overrides) => {
+    const res = await createEvent(overrides);
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a duplicate event code with 409 and a clear error", async () => {
+    await createEvent({ eventCode: "DUP-01" });
+    const res = await createEvent({ eventCode: "DUP-01" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("EVENT_CODE_TAKEN");
+    expect(res.body.error.message).toMatch(/code/i);
+  });
+});
+
+describe("GET /api/events", () => {
+  it("returns only upcoming events, soonest first", async () => {
+    const soon = new Date(Date.now() + 1 * 24 * 3600 * 1000).toISOString();
+    const later = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    await createEvent({ name: "Later Event", startsAt: later });
+    await createEvent({ name: "Sooner Event", startsAt: soon });
+    // A past event must not appear (inserted directly — API forbids past? creation allows, listing hides)
+    await createEvent(pastEventPayload({ name: "Yesterday Event" }));
+
+    const res = await request(app).get("/api/events").set("Authorization", asUser());
+
+    expect(res.status).toBe(200);
+    expect(res.body.events.map((e: { name: string }) => e.name)).toEqual([
+      "Sooner Event",
+      "Later Event"
+    ]);
+  });
+
+  it("requires authentication", async () => {
+    const res = await request(app).get("/api/events");
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /api/events/search", () => {
+  beforeEach(async () => {
+    await createEvent({
+      name: "Jazz Under Stars",
+      venue: "Blue Note, Delhi",
+      category: "concert",
+      price: 800,
+      startsAt: new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString()
+    });
+    await createEvent({
+      name: "DevCon India",
+      venue: "HITEX, Hyderabad",
+      category: "conference",
+      price: 2500,
+      startsAt: new Date(Date.now() + 20 * 24 * 3600 * 1000).toISOString()
+    });
+    await createEvent({
+      name: "Premier Cup Final",
+      venue: "Salt Lake Stadium, Kolkata",
+      category: "sports",
+      price: 1200,
+      startsAt: new Date(Date.now() + 40 * 24 * 3600 * 1000).toISOString()
+    });
+  });
+
+  const search = (qs: string) =>
+    request(app).get(`/api/events/search?${qs}`).set("Authorization", asUser());
+
+  it("matches by partial, case-insensitive name", async () => {
+    const res = await search("name=jazz");
+    expect(res.status).toBe(200);
+    expect(res.body.events).toHaveLength(1);
+    expect(res.body.events[0].name).toBe("Jazz Under Stars");
+  });
+
+  it("matches by venue", async () => {
+    const res = await search("venue=hitex");
+    expect(res.body.events.map((e: { name: string }) => e.name)).toEqual(["DevCon India"]);
+  });
+
+  it("filters by category", async () => {
+    const res = await search("category=sports");
+    expect(res.body.events.map((e: { name: string }) => e.name)).toEqual([
+      "Premier Cup Final"
+    ]);
+  });
+
+  it("filters by date range", async () => {
+    const from = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
+    const to = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    const res = await search(`dateFrom=${from}&dateTo=${to}`);
+    expect(res.body.events.map((e: { name: string }) => e.name)).toEqual(["DevCon India"]);
+  });
+
+  it("filters by price range", async () => {
+    const res = await search("priceMin=1000&priceMax=2000");
+    expect(res.body.events.map((e: { name: string }) => e.name)).toEqual([
+      "Premier Cup Final"
+    ]);
+  });
+
+  it("combines filters (AND semantics)", async () => {
+    const res = await search("category=concert&priceMax=1000&name=jazz");
+    expect(res.body.events).toHaveLength(1);
+  });
+
+  it("rejects an invalid category with 400", async () => {
+    const res = await search("category=opera");
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("PUT /api/events/:id", () => {
+  it("lets an admin update event details", async () => {
+    const created = await createEvent({ name: "Old Name", price: 100 });
+    const res = await request(app)
+      .put(`/api/events/${created.body.event.id}`)
+      .set("Authorization", asAdmin())
+      .send({ name: "New Name", price: 250 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.event.name).toBe("New Name");
+    expect(res.body.event.price).toBe(250);
+  });
+
+  it("rejects a non-admin with 403", async () => {
+    const created = await createEvent();
+    const res = await request(app)
+      .put(`/api/events/${created.body.event.id}`)
+      .set("Authorization", asUser())
+      .send({ name: "Hacked" });
+    expect(res.status).toBe(403);
+  });
+
+  it("404s for an unknown event", async () => {
+    const res = await request(app)
+      .put("/api/events/00000000-0000-0000-0000-000000000000")
+      .set("Authorization", asAdmin())
+      .send({ name: "Ghost" });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects changing the code to one another event already uses (409)", async () => {
+    await createEvent({ eventCode: "CODE-A" });
+    const b = await createEvent({ eventCode: "CODE-B" });
+    const res = await request(app)
+      .put(`/api/events/${b.body.event.id}`)
+      .set("Authorization", asAdmin())
+      .send({ eventCode: "CODE-A" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("EVENT_CODE_TAKEN");
+  });
+});
+
+describe("DELETE /api/events/:id", () => {
+  it("lets an admin delete an event", async () => {
+    const created = await createEvent();
+    const res = await request(app)
+      .delete(`/api/events/${created.body.event.id}`)
+      .set("Authorization", asAdmin());
+    expect(res.status).toBe(204);
+
+    const list = await request(app).get("/api/events").set("Authorization", asUser());
+    expect(list.body.events).toHaveLength(0);
+  });
+
+  it("rejects a non-admin with 403", async () => {
+    const created = await createEvent();
+    const res = await request(app)
+      .delete(`/api/events/${created.body.event.id}`)
+      .set("Authorization", asUser());
+    expect(res.status).toBe(403);
+  });
+
+  it("404s for an unknown event", async () => {
+    const res = await request(app)
+      .delete("/api/events/00000000-0000-0000-0000-000000000000")
+      .set("Authorization", asAdmin());
+    expect(res.status).toBe(404);
+  });
+});

@@ -1,0 +1,156 @@
+import type pg from "pg";
+import { pool } from "../db/pool.js";
+
+export const CATEGORIES = ["concert", "conference", "sports", "theatre"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export interface EventRow {
+  id: string;
+  event_code: string;
+  name: string;
+  venue: string;
+  category: Category;
+  starts_at: Date;
+  price: string; // NUMERIC comes back as string from pg
+  seats_available: number;
+}
+
+export interface EventDto {
+  id: string;
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: Category;
+  startsAt: string;
+  price: number;
+  seatsAvailable: number;
+}
+
+export function toEventDto(row: EventRow): EventDto {
+  return {
+    id: row.id,
+    eventCode: row.event_code,
+    name: row.name,
+    venue: row.venue,
+    category: row.category,
+    startsAt: row.starts_at.toISOString(),
+    price: Number(row.price),
+    seatsAvailable: row.seats_available
+  };
+}
+
+export interface NewEvent {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: Category;
+  startsAt: Date;
+  price: number;
+  seatsAvailable: number;
+}
+
+export interface SearchFilters {
+  name?: string;
+  venue?: string;
+  category?: Category;
+  dateFrom?: Date;
+  dateTo?: Date;
+  priceMin?: number;
+  priceMax?: number;
+}
+
+const COLUMNS =
+  "id, event_code, name, venue, category, starts_at, price, seats_available";
+
+export const eventsRepo = {
+  async create(e: NewEvent): Promise<EventRow> {
+    const { rows } = await pool.query<EventRow>(
+      `INSERT INTO events (event_code, name, venue, category, starts_at, price, seats_available)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING ${COLUMNS}`,
+      [e.eventCode, e.name, e.venue, e.category, e.startsAt, e.price, e.seatsAvailable]
+    );
+    return rows[0]!;
+  },
+
+  async findById(id: string, client?: pg.PoolClient): Promise<EventRow | null> {
+    const { rows } = await (client ?? pool).query<EventRow>(
+      `SELECT ${COLUMNS} FROM events WHERE id = $1`,
+      [id]
+    );
+    return rows[0] ?? null;
+  },
+
+  async findByCode(eventCode: string): Promise<EventRow | null> {
+    const { rows } = await pool.query<EventRow>(
+      `SELECT ${COLUMNS} FROM events WHERE event_code = $1`,
+      [eventCode]
+    );
+    return rows[0] ?? null;
+  },
+
+  async listUpcoming(): Promise<EventRow[]> {
+    const { rows } = await pool.query<EventRow>(
+      `SELECT ${COLUMNS} FROM events WHERE starts_at > now() ORDER BY starts_at ASC`
+    );
+    return rows;
+  },
+
+  /** Dynamic, fully parameterized WHERE clause — searches upcoming events. */
+  async search(f: SearchFilters): Promise<EventRow[]> {
+    const where: string[] = ["starts_at > now()"];
+    const params: unknown[] = [];
+    const add = (clause: string, value: unknown) => {
+      params.push(value);
+      where.push(clause.replace("?", `$${params.length}`));
+    };
+
+    if (f.name) add("name ILIKE ?", `%${f.name}%`);
+    if (f.venue) add("venue ILIKE ?", `%${f.venue}%`);
+    if (f.category) add("category = ?", f.category);
+    if (f.dateFrom) add("starts_at >= ?", f.dateFrom);
+    if (f.dateTo) add("starts_at <= ?", f.dateTo);
+    if (f.priceMin !== undefined) add("price >= ?", f.priceMin);
+    if (f.priceMax !== undefined) add("price <= ?", f.priceMax);
+
+    const { rows } = await pool.query<EventRow>(
+      `SELECT ${COLUMNS} FROM events WHERE ${where.join(" AND ")} ORDER BY starts_at ASC`,
+      params
+    );
+    return rows;
+  },
+
+  async update(id: string, patch: Partial<NewEvent>): Promise<EventRow | null> {
+    const mapping: Record<string, string> = {
+      eventCode: "event_code",
+      name: "name",
+      venue: "venue",
+      category: "category",
+      startsAt: "starts_at",
+      price: "price",
+      seatsAvailable: "seats_available"
+    };
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    for (const [key, column] of Object.entries(mapping)) {
+      const value = (patch as Record<string, unknown>)[key];
+      if (value !== undefined) {
+        params.push(value);
+        sets.push(`${column} = $${params.length}`);
+      }
+    }
+    if (sets.length === 0) return this.findById(id);
+    params.push(id);
+    const { rows } = await pool.query<EventRow>(
+      `UPDATE events SET ${sets.join(", ")} WHERE id = $${params.length}
+       RETURNING ${COLUMNS}`,
+      params
+    );
+    return rows[0] ?? null;
+  },
+
+  async delete(id: string): Promise<boolean> {
+    const { rowCount } = await pool.query("DELETE FROM events WHERE id = $1", [id]);
+    return (rowCount ?? 0) > 0;
+  }
+};

@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { authRouter } from "./auth/auth.routes.js";
+import { eventsRouter } from "./events/events.routes.js";
 import { errorHandler } from "./errors.js";
 
 /** Build the Express application (no network binding — testable with Supertest). */
@@ -14,6 +15,7 @@ export function buildApp(): express.Express {
   });
 
   app.use("/api/auth", authRouter);
+  app.use("/api/events", eventsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });

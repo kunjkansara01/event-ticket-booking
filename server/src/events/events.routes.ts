@@ -1,0 +1,77 @@
+import { Router } from "express";
+import { z } from "zod";
+import { requireAuth, requireAdmin } from "../auth/middleware.js";
+import { CATEGORIES } from "./events.repo.js";
+import { eventsService } from "./events.service.js";
+
+const isoDate = z
+  .string()
+  .refine((s) => !Number.isNaN(Date.parse(s)), "Invalid date")
+  .transform((s) => new Date(s));
+
+const baseEventSchema = z.object({
+  eventCode: z.string().trim().min(1, "Event code is required").max(50),
+  name: z.string().trim().min(1, "Name is required").max(200),
+  venue: z.string().trim().min(1, "Venue is required").max(200),
+  category: z.enum(CATEGORIES),
+  startsAt: isoDate,
+  price: z.number().nonnegative("Price cannot be negative"),
+  seatsAvailable: z.number().int("Seats must be a whole number").nonnegative()
+});
+
+const searchSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  venue: z.string().trim().min(1).optional(),
+  category: z.enum(CATEGORIES).optional(),
+  dateFrom: isoDate.optional(),
+  dateTo: isoDate.optional(),
+  priceMin: z.coerce.number().nonnegative().optional(),
+  priceMax: z.coerce.number().nonnegative().optional()
+});
+
+export const eventsRouter = Router();
+eventsRouter.use(requireAuth);
+
+eventsRouter.post("/", requireAdmin, async (req, res, next) => {
+  try {
+    const input = baseEventSchema.parse(req.body);
+    res.status(201).json({ event: await eventsService.create(input) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.get("/", async (_req, res, next) => {
+  try {
+    res.json({ events: await eventsService.listUpcoming() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.get("/search", async (req, res, next) => {
+  try {
+    const filters = searchSchema.parse(req.query);
+    res.json({ events: await eventsService.search(filters) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.put("/:id", requireAdmin, async (req, res, next) => {
+  try {
+    const patch = baseEventSchema.partial().parse(req.body);
+    res.json({ event: await eventsService.update(req.params.id, patch) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.delete("/:id", requireAdmin, async (req, res, next) => {
+  try {
+    await eventsService.delete(req.params.id);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});

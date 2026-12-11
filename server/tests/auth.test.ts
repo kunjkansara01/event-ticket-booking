@@ -1,4 +1,5 @@
-import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
+import bcrypt from "bcryptjs";
 import request from "supertest";
 import { buildApp } from "../src/app.js";
 import { ensureSchema, truncateAll, closePool } from "./helpers/db.js";
@@ -83,6 +84,23 @@ describe("POST /api/auth/login", () => {
 
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
+  });
+
+  it("spends the same bcrypt work on an unknown email as on a wrong password (no timing oracle)", async () => {
+    const compare = vi.spyOn(bcrypt, "compare");
+    try {
+      await request(app).post("/api/auth/login").send({ email: validUser.email, password: "wrong-password" });
+      const forKnownEmail = compare.mock.calls.length;
+      compare.mockClear();
+
+      await request(app).post("/api/auth/login").send({ email: "ghost@example.com", password: "wrong-password" });
+      expect(forKnownEmail).toBe(1);
+      expect(compare).toHaveBeenCalledTimes(1);
+      // ...against a real cost-10 hash, so the work matches a stored password's.
+      expect(String(compare.mock.calls[0]![1])).toMatch(/^\$2[aby]\$10\$/);
+    } finally {
+      compare.mockRestore();
+    }
   });
 });
 

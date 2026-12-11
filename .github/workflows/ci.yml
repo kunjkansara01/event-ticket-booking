@@ -35,6 +35,9 @@ jobs:
         run: npm run test:coverage
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tickets_test
+      - name: Build
+        working-directory: server
+        run: npm run build
 
   frontend-tests:
     runs-on: ubuntu-latest

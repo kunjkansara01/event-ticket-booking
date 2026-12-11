@@ -21,6 +21,11 @@ export const eventsService = {
     return (await eventsRepo.listUpcoming()).map(toEventDto);
   },
 
+  /** Admin view: upcoming events soonest first, then past events most recent first. */
+  async listAll(): Promise<EventDto[]> {
+    return (await eventsRepo.listAll()).map(toEventDto);
+  },
+
   async search(filters: SearchFilters): Promise<EventDto[]> {
     return (await eventsRepo.search(filters)).map(toEventDto);
   },

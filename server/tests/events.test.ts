@@ -3,7 +3,7 @@ import request from "supertest";
 import { buildApp } from "../src/app.js";
 import { ensureSchema, truncateAll, closePool } from "./helpers/db.js";
 import { createAdmin, createUser } from "./helpers/auth.js";
-import { eventPayload, pastEventPayload } from "./helpers/events.js";
+import { eventPayload, insertEvent, pastEventPayload } from "./helpers/events.js";
 
 const app = buildApp();
 
@@ -74,6 +74,12 @@ describe("POST /api/events", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects an event that starts in the past (400)", async () => {
+    const res = await createEvent(pastEventPayload());
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
   it("rejects a duplicate event code with 409 and a clear error", async () => {
     await createEvent({ eventCode: "DUP-01" });
     const res = await createEvent({ eventCode: "DUP-01" });
@@ -90,8 +96,8 @@ describe("GET /api/events", () => {
     const later = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
     await createEvent({ name: "Later Event", startsAt: later });
     await createEvent({ name: "Sooner Event", startsAt: soon });
-    // A past event must not appear (inserted directly — API forbids past? creation allows, listing hides)
-    await createEvent(pastEventPayload({ name: "Yesterday Event" }));
+    // The API refuses past start times, so the past event goes straight into the database.
+    await insertEvent(pastEventPayload({ name: "Yesterday Event" }));
 
     const res = await request(app).get("/api/events").set("Authorization", asUser());
 
@@ -105,6 +111,29 @@ describe("GET /api/events", () => {
   it("requires authentication", async () => {
     const res = await request(app).get("/api/events");
     expect(res.status).toBe(401);
+  });
+
+  describe("?includePast=true (admin console)", () => {
+    beforeEach(async () => {
+      await createEvent({ name: "Upcoming Event" });
+      await insertEvent(pastEventPayload({ name: "Past Event" }));
+    });
+
+    it("lets an admin list past events too, upcoming first", async () => {
+      const res = await request(app).get("/api/events?includePast=true").set("Authorization", asAdmin());
+      expect(res.status).toBe(200);
+      expect(res.body.events.map((e: { name: string }) => e.name)).toEqual(["Upcoming Event", "Past Event"]);
+    });
+
+    it("is admin-only (403 for a user)", async () => {
+      const res = await request(app).get("/api/events?includePast=true").set("Authorization", asUser());
+      expect(res.status).toBe(403);
+    });
+
+    it("rejects a value other than true/false (400)", async () => {
+      const res = await request(app).get("/api/events?includePast=yes").set("Authorization", asAdmin());
+      expect(res.status).toBe(400);
+    });
   });
 });
 

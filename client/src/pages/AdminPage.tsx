@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { api, ApiError } from "../lib/api.js";
 import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
 import { formatDateTime, formatPrice } from "../lib/format.js";
+import { hasStarted } from "../lib/events.js";
 import { CategoryBadge } from "../components/CategoryBadge.js";
 import { Modal } from "../components/Modal.js";
 import { useToast } from "../components/Toasts.js";
@@ -272,7 +273,8 @@ export function AdminPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["events", "admin"],
-    queryFn: () => api.get<{ events: EventDto[] }>("/api/events")
+    // Admins manage past events too (edit or delete them), so ask for everything.
+    queryFn: () => api.get<{ events: EventDto[] }>("/api/events?includePast=true")
   });
 
   const remove = useMutation({
@@ -301,7 +303,7 @@ export function AdminPage() {
               console
             </span>
           </h1>
-          <p className="mt-4 font-medium text-ink-soft">Create, update and manage upcoming events.</p>
+          <p className="mt-4 font-medium text-ink-soft">Create, update and manage events, past and upcoming.</p>
         </div>
         <button className="btn-cta" onClick={() => setFormFor("new")}>
           + Add event
@@ -320,7 +322,7 @@ export function AdminPage() {
         </div>
       ) : events.length === 0 ? (
         <div className="card animate-rise-in bg-sun p-14 text-center font-medium text-ink-soft">
-          No upcoming events. Add your first one.
+          No events yet. Add your first one.
         </div>
       ) : (
         <div className="card animate-rise-in overflow-x-auto overflow-y-hidden">
@@ -336,10 +338,15 @@ export function AdminPage() {
               </tr>
             </thead>
             <tbody className="stagger">
-              {events.map((event) => (
-                <tr key={event.id} className="border-b-2 border-ink/10 transition-colors duration-150 last:border-0 hover:bg-paper/70">
+              {events.map((event) => {
+                const past = hasStarted(event);
+                return (
+                <tr key={event.id} className={`border-b-2 border-ink/10 transition-colors duration-150 last:border-0 hover:bg-paper/70 ${past ? "bg-ink/[0.03]" : ""}`}>
                   <td className="px-5 py-4">
-                    <div className="font-display font-bold text-ink">{event.name}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-display font-bold text-ink">
+                      {event.name}
+                      {past && <span className="sticker bg-paper-deep px-2 py-0 text-[10px]">Past</span>}
+                    </div>
                     <div className="text-xs text-ink-mute">
                       {event.eventCode} · {event.venue}
                     </div>
@@ -364,9 +371,11 @@ export function AdminPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-2">
-                      <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setAddSeatsFor(event)}>
-                        + Seats
-                      </button>
+                      {!past && (
+                        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setAddSeatsFor(event)}>
+                          + Seats
+                        </button>
+                      )}
                       <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setFormFor(event)}>
                         Edit
                       </button>
@@ -376,7 +385,8 @@ export function AdminPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

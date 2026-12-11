@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireAdmin } from "../auth/middleware.js";
+import { requireAuth, requireAdmin, type AuthenticatedRequest } from "../auth/middleware.js";
+import { ForbiddenError } from "../errors.js";
 import { INT4_MAX, PRICE_MAX, validateIdParam } from "../validation.js";
 import { CATEGORIES } from "./events.repo.js";
 import { eventsService } from "./events.service.js";
@@ -28,6 +29,16 @@ const baseEventSchema = z.object({
     .max(INT4_MAX, "Too many seats")
 });
 
+/** Creating an event in the past makes no sense (it could never be booked). */
+const createEventSchema = baseEventSchema.refine((e) => e.startsAt.getTime() > Date.now(), {
+  path: ["startsAt"],
+  message: "Start time must be in the future"
+});
+
+const listSchema = z.object({
+  includePast: z.enum(["true", "false"]).optional()
+});
+
 const searchSchema = z.object({
   name: z.string().trim().min(1).optional(),
   venue: z.string().trim().min(1).optional(),
@@ -44,16 +55,22 @@ eventsRouter.param("id", validateIdParam);
 
 eventsRouter.post("/", requireAdmin, async (req, res, next) => {
   try {
-    const input = baseEventSchema.parse(req.body);
+    const input = createEventSchema.parse(req.body);
     res.status(201).json({ event: await eventsService.create(input) });
   } catch (err) {
     next(err);
   }
 });
 
-eventsRouter.get("/", async (_req, res, next) => {
+eventsRouter.get("/", async (req: AuthenticatedRequest, res, next) => {
   try {
-    res.json({ events: await eventsService.listUpcoming() });
+    const includePast = listSchema.parse(req.query).includePast === "true";
+    if (includePast && req.auth?.role !== "admin") {
+      throw new ForbiddenError("Only admins can list past events");
+    }
+    res.json({
+      events: includePast ? await eventsService.listAll() : await eventsService.listUpcoming()
+    });
   } catch (err) {
     next(err);
   }

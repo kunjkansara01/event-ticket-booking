@@ -96,6 +96,16 @@ export const eventsRepo = {
     return rows;
   },
 
+  async listAll(): Promise<EventRow[]> {
+    const { rows } = await pool.query<EventRow>(
+      `SELECT ${COLUMNS} FROM events
+        ORDER BY starts_at <= now(),
+                 CASE WHEN starts_at > now() THEN starts_at END ASC,
+                 starts_at DESC`
+    );
+    return rows;
+  },
+
   /** Dynamic, fully parameterized WHERE clause — searches upcoming events. */
   async search(f: SearchFilters): Promise<EventRow[]> {
     const where: string[] = ["starts_at > now()"];

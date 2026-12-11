@@ -1,30 +1,92 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, m } from "motion/react";
 import { api, ApiError } from "../lib/api.js";
 import type { BookingDto } from "../lib/types.js";
 import { hasStarted } from "../lib/events.js";
 import { formatDateTime, formatPrice } from "../lib/format.js";
 import { CategoryAccent, CategoryBadge } from "../components/CategoryBadge.js";
 import { Modal } from "../components/Modal.js";
-import { Presence } from "../components/Presence.js";
 import { useToast } from "../components/Toasts.js";
 
 /*
  * Ticket geometry. The stub is a fixed-size strip (bottom on phones, right
  * column from `sm`), so the mask notches in index.css line up exactly with
- * the dashed perforation between the two halves.
+ * the dashed perforation between the two halves. The wrapper's drop-shadow
+ * filters (`ticket-outline`) trace the ink outline + hard shadow around the
+ * cut shape, notches included.
  */
-const TICKET_VARS = "[--stub-h:5.25rem] [--stub-w:11rem]";
+const TICKET_VARS = "[--stub-h:5.5rem] [--stub-w:11rem] [--notch:13px]";
+
+const BADGE_SWAP = {
+  initial: { opacity: 0, y: -8, scale: 0.8 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 8, scale: 0.8 },
+  transition: { type: "spring", stiffness: 500, damping: 30 }
+} as const;
 
 function StatusBadge({ status }: { status: BookingDto["status"] }) {
-  return status === "confirmed" ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-lime-400/30 bg-lime-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-lime-300">
-      <span className="h-1.5 w-1.5 rounded-full bg-lime-400" aria-hidden /> Confirmed
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-500/30 bg-zinc-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-400">
-      <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden /> Cancelled
-    </span>
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      {status === "confirmed" ? (
+        <m.span
+          key="confirmed"
+          {...BADGE_SWAP}
+          className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-mint px-2.5 py-0.5 font-display text-[11px] font-extrabold uppercase tracking-wide text-ink"
+        >
+          <span className="size-1.5 rounded-full bg-ink" aria-hidden /> Confirmed
+        </m.span>
+      ) : (
+        <m.span
+          key="cancelled"
+          {...BADGE_SWAP}
+          className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-white px-2.5 py-0.5 font-display text-[11px] font-extrabold uppercase tracking-wide text-ink-mute"
+        >
+          <span className="size-1.5 rounded-full bg-ink-mute" aria-hidden /> Cancelled
+        </m.span>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** Rubber "VOID" stamp that thumps onto a ticket when it is cancelled. */
+function VoidStamp({ show }: { show: boolean }) {
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        <m.span
+          aria-hidden
+          className="pointer-events-none absolute right-[calc(var(--stub-w)+1.25rem)] top-1/2 hidden -translate-y-1/2 rounded-lg border-4 border-pink px-3 py-0.5 font-display text-3xl font-extrabold uppercase tracking-widest text-pink sm:block"
+          initial={{ opacity: 0, scale: 1.8, rotate: -24 }}
+          animate={{ opacity: 0.9, scale: 1, rotate: -12 }}
+          exit={{ opacity: 0 }}
+          transition={{ type: "spring", stiffness: 520, damping: 22 }}
+        >
+          Void
+        </m.span>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function TicketSkeleton() {
+  return (
+    <div aria-hidden className={`ticket-outline ${TICKET_VARS}`}>
+      <div className="ticket-notch-y sm:ticket-notch-x flex flex-col rounded-2xl bg-white sm:flex-row">
+        <div className="flex-1 space-y-3 p-5 pt-7">
+          <div className="flex gap-2">
+            <div className="skeleton h-6 w-24 rounded-full" />
+            <div className="skeleton h-6 w-20 rounded-full" />
+          </div>
+          <div className="skeleton h-6 w-2/3 rounded-md" />
+          <div className="skeleton h-4 w-1/2 rounded" />
+        </div>
+        <div className="flex h-(--stub-h) items-center justify-between border-t-2 border-dashed border-ink/30 bg-paper px-5 sm:h-auto sm:w-(--stub-w) sm:flex-col sm:items-end sm:justify-center sm:gap-2 sm:border-t-0 sm:border-l-2">
+          <div className="skeleton h-7 w-20 rounded-md" />
+          <div className="skeleton h-4 w-14 rounded" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -56,101 +118,104 @@ export function MyBookingsPage() {
   const bookings = data?.bookings ?? [];
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
-      <h1 className="font-display text-4xl font-extrabold tracking-tight text-white">
-        My <span className="text-lime-400">bookings</span>
-      </h1>
-      <p className="mt-2 mb-8 text-zinc-400">
-        Every ticket you've booked — cancel any time before the event starts.
-      </p>
+    <main className="mx-auto max-w-4xl px-4 pb-16 pt-8">
+      <header className="mb-10">
+        <p className="sticker bg-pink animate-wobble">Your stubs</p>
+        <h1 className="mt-4 font-display text-[clamp(2.5rem,7vw,4.5rem)] font-extrabold leading-[0.9] tracking-[-0.04em] text-ink [font-stretch:80%]">
+          My{" "}
+          <span className="inline-block -rotate-2 rounded-2xl border-2 border-ink bg-sun px-3 shadow-[5px_5px_0_0_var(--color-ink)]">
+            bookings
+          </span>
+        </h1>
+        <p className="mt-4 font-medium text-ink-soft">
+          Every ticket you've booked — cancel any time before the event starts.
+        </p>
+      </header>
 
       {isLoading ? (
-        <div className="space-y-4" aria-busy="true">
+        <div className="space-y-6" aria-busy="true">
           <span className="sr-only" role="status">
             Loading your bookings…
           </span>
           {Array.from({ length: 3 }, (_, i) => (
-            <div
-              key={i}
-              aria-hidden
-              className={`card ticket-notch-y sm:ticket-notch-x flex flex-col sm:flex-row ${TICKET_VARS}`}
-            >
-              <div className="flex-1 space-y-3 p-5">
-                <div className="flex gap-2">
-                  <div className="skeleton h-5 w-24 rounded-full" />
-                  <div className="skeleton h-5 w-20 rounded-full" />
-                </div>
-                <div className="skeleton h-5 w-2/3 rounded-md" />
-                <div className="skeleton h-4 w-1/2 rounded" />
-              </div>
-              <div className="flex h-(--stub-h) items-center justify-between border-t border-dashed border-white/10 px-5 sm:h-auto sm:w-(--stub-w) sm:flex-col sm:items-end sm:justify-center sm:gap-2 sm:border-t-0 sm:border-l">
-                <div className="skeleton h-6 w-20 rounded-md" />
-                <div className="skeleton h-4 w-14 rounded" />
-              </div>
-            </div>
+            <TicketSkeleton key={i} />
           ))}
         </div>
       ) : bookings.length === 0 ? (
-        <div className="card animate-rise-in p-14 text-center">
-          <div className="text-4xl" aria-hidden>
+        <div className="card animate-rise-in bg-sun p-14 text-center">
+          <div className="text-5xl" aria-hidden>
             🎟️
           </div>
-          <h2 className="mt-4 font-display text-lg font-bold text-white">
-            No bookings yet
-          </h2>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h2 className="mt-4 font-display text-2xl font-extrabold text-ink">No bookings yet</h2>
+          <p className="mt-1 text-sm font-medium text-ink-soft">
             Head to Explore and grab a seat at something great.
           </p>
         </div>
       ) : (
-        <ul className="stagger space-y-4">
-          {bookings.map((b) => {
+        <ul className="stagger space-y-6">
+          {bookings.map((b, i) => {
             const cancellable = b.status === "confirmed" && !hasStarted(b.event);
             const cancelled = b.status === "cancelled";
             return (
               <li
                 key={b.id}
-                className={`card card-lift ticket-notch-y sm:ticket-notch-x relative flex flex-col overflow-hidden sm:flex-row ${TICKET_VARS} ${
-                  cancelled ? "opacity-70" : ""
-                }`}
+                className={`ticket-outline group transition-[translate,rotate] duration-300 ease-spring hover:-translate-y-1 has-[:focus-visible]:-translate-y-1 ${
+                  i % 2 ? "hover:rotate-[0.6deg]" : "hover:-rotate-[0.6deg]"
+                } ${TICKET_VARS}`}
               >
-                <CategoryAccent
-                  category={b.event.category}
-                  className={cancelled ? "opacity-30 grayscale" : ""}
-                />
-                <div className="flex-1 p-5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CategoryBadge category={b.event.category} />
-                    <StatusBadge status={b.status} />
-                  </div>
-                  <h3 className="mt-2 font-display font-bold text-white">{b.event.name}</h3>
-                  <p className="text-sm text-zinc-400">
-                    {b.event.venue} · {formatDateTime(b.event.startsAt)}
-                  </p>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Booked {formatDateTime(b.bookedAt)}
-                  </p>
-                </div>
-                {/* Tear-off stub, separated by a dashed perforation. */}
-                <div className="flex h-(--stub-h) items-center justify-between gap-4 border-t border-dashed border-white/15 bg-white/[0.015] px-5 sm:h-auto sm:w-(--stub-w) sm:flex-col sm:items-end sm:justify-center sm:gap-2 sm:border-t-0 sm:border-l sm:py-5">
-                  <span aria-hidden className="barcode hidden h-6 w-full opacity-40 sm:block" />
-                  <div className="text-left sm:text-right">
-                    <div
-                      className={`font-display text-lg font-extrabold ${
-                        cancelled ? "text-zinc-500 line-through decoration-zinc-600" : "text-white"
+                <div
+                  className={`ticket-notch-y sm:ticket-notch-x relative flex flex-col overflow-hidden rounded-2xl transition-colors duration-500 sm:flex-row ${
+                    cancelled ? "bg-[#f1ece2]" : "bg-white"
+                  }`}
+                >
+                  <CategoryAccent
+                    category={b.event.category}
+                    className={`transition-opacity duration-500 ${cancelled ? "opacity-35 grayscale" : ""}`}
+                  />
+                  <div className="relative flex-1 p-5 pt-7">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CategoryBadge category={b.event.category} />
+                      <StatusBadge status={b.status} />
+                    </div>
+                    <h3
+                      className={`mt-2.5 font-display text-xl font-extrabold leading-tight tracking-tight transition-colors duration-500 ${
+                        cancelled ? "text-ink-mute" : "text-ink"
                       }`}
                     >
-                      {formatPrice(b.totalPrice)}
-                    </div>
-                    <div className="text-xs text-zinc-500">
-                      {b.tickets} ticket{b.tickets > 1 ? "s" : ""}
-                    </div>
+                      {b.event.name}
+                    </h3>
+                    <p className="text-sm font-medium text-ink-soft">
+                      {b.event.venue} · {formatDateTime(b.event.startsAt)}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-mute">Booked {formatDateTime(b.bookedAt)}</p>
                   </div>
-                  {cancellable && (
-                    <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => setConfirming(b)}>
-                      Cancel booking
-                    </button>
-                  )}
+                  <VoidStamp show={cancelled} />
+
+                  {/* Tear-off stub, separated by a dashed perforation. */}
+                  <div
+                    className={`flex h-(--stub-h) items-center justify-between gap-4 border-t-2 border-dashed border-ink/40 px-5 transition-colors duration-500 sm:h-auto sm:w-(--stub-w) sm:flex-col sm:items-end sm:justify-center sm:gap-2 sm:border-t-0 sm:border-l-2 sm:py-5 ${
+                      cancelled ? "bg-ink/5" : "bg-sun"
+                    }`}
+                  >
+                    <span aria-hidden className="barcode hidden h-7 w-full opacity-80 sm:block" />
+                    <div className="text-left sm:text-right">
+                      <div
+                        className={`font-display text-2xl font-extrabold leading-none ${
+                          cancelled ? "text-ink-mute line-through decoration-pink decoration-2" : "text-ink"
+                        }`}
+                      >
+                        {formatPrice(b.totalPrice)}
+                      </div>
+                      <div className="mt-1 text-xs font-semibold text-ink-soft">
+                        {b.tickets} ticket{b.tickets > 1 ? "s" : ""}
+                      </div>
+                    </div>
+                    {cancellable && (
+                      <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => setConfirming(b)}>
+                        Cancel booking
+                      </button>
+                    )}
+                  </div>
                 </div>
               </li>
             );
@@ -158,15 +223,15 @@ export function MyBookingsPage() {
         </ul>
       )}
 
-      <Presence>
+      <AnimatePresence>
         {confirming && (
-          <Modal title="Cancel this booking?" onClose={() => setConfirming(null)}>
-            <p className="text-sm text-zinc-300">
+          <Modal key={confirming.id} title="Cancel this booking?" onClose={() => setConfirming(null)}>
+            <p className="text-sm font-medium text-ink-soft">
               {confirming.tickets} ticket{confirming.tickets > 1 ? "s" : ""} for{" "}
-              <span className="font-semibold text-white">{confirming.event.name}</span> will
-              be released back to the seat pool. This can't be undone.
+              <span className="font-bold text-ink">{confirming.event.name}</span> will be released
+              back to the seat pool. This can't be undone.
             </p>
-            <div className="mt-5 flex gap-3">
+            <div className="mt-6 flex gap-3">
               <button className="btn-ghost flex-1" onClick={() => setConfirming(null)}>
                 Keep booking
               </button>
@@ -180,7 +245,7 @@ export function MyBookingsPage() {
             </div>
           </Modal>
         )}
-      </Presence>
+      </AnimatePresence>
     </main>
   );
 }

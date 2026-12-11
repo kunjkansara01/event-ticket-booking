@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence } from "motion/react";
 import { api, ApiError } from "../lib/api.js";
 import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
 import { formatDateTime, formatPrice } from "../lib/format.js";
 import { CategoryBadge } from "../components/CategoryBadge.js";
 import { Modal } from "../components/Modal.js";
-import { Presence } from "../components/Presence.js";
 import { useToast } from "../components/Toasts.js";
 
 interface FormState {
@@ -117,7 +117,7 @@ function EventFormModal({
               onChange={(e) => set({ category: e.target.value as Category })}
             >
               {CATEGORIES.map((c) => (
-                <option key={c} value={c} className="capitalize">
+                <option key={c} value={c}>
                   {c}
                 </option>
               ))}
@@ -196,7 +196,7 @@ function EventFormModal({
         </div>
 
         {error && (
-          <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+          <p role="alert" className="rounded-xl border-2 border-ink bg-pink px-3 py-2 text-sm font-semibold text-ink">
             {error}
           </p>
         )}
@@ -232,8 +232,8 @@ function AddSeatsModal({ event, onClose }: { event: EventDto; onClose: () => voi
 
   return (
     <Modal title="Add seats" onClose={onClose}>
-      <p className="text-sm text-zinc-300">
-        <span className="font-semibold text-white">{event.name}</span> currently has{" "}
+      <p className="text-sm font-medium text-ink-soft">
+        <span className="font-bold text-ink">{event.name}</span> currently has{" "}
         {event.seatsAvailable} seats available.
       </p>
       <label htmlFor="add-seats" className="label mt-4">
@@ -291,13 +291,17 @@ export function AdminPage() {
   const events = data?.events ?? [];
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-extrabold tracking-tight text-white">
-            Admin <span className="text-lime-400">console</span>
+          <p className="sticker bg-sky">Backstage</p>
+          <h1 className="mt-4 font-display text-[clamp(2.25rem,6vw,3.75rem)] font-extrabold leading-[0.9] tracking-[-0.04em] text-ink [font-stretch:80%]">
+            Admin{" "}
+            <span className="inline-block rotate-1 rounded-2xl border-2 border-ink bg-ultra px-3 text-white shadow-[5px_5px_0_0_var(--color-ink)]">
+              console
+            </span>
           </h1>
-          <p className="mt-2 text-zinc-400">Create, update and manage upcoming events.</p>
+          <p className="mt-4 font-medium text-ink-soft">Create, update and manage upcoming events.</p>
         </div>
         <button className="btn-cta" onClick={() => setFormFor("new")}>
           + Add event
@@ -315,14 +319,14 @@ export function AdminPage() {
           ))}
         </div>
       ) : events.length === 0 ? (
-        <div className="card animate-rise-in p-14 text-center text-zinc-400">
+        <div className="card animate-rise-in bg-sun p-14 text-center font-medium text-ink-soft">
           No upcoming events. Add your first one.
         </div>
       ) : (
         <div className="card animate-rise-in overflow-x-auto overflow-y-hidden">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
-              <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-zinc-500">
+              <tr className="border-b-2 border-ink bg-paper text-left font-display text-[11px] font-extrabold uppercase tracking-wider text-ink">
                 <th className="px-5 py-3.5">Event</th>
                 <th className="px-5 py-3.5">Category</th>
                 <th className="px-5 py-3.5">When</th>
@@ -333,22 +337,28 @@ export function AdminPage() {
             </thead>
             <tbody className="stagger">
               {events.map((event) => (
-                <tr key={event.id} className="border-b border-white/5 transition-colors duration-200 last:border-0 hover:bg-white/[0.03]">
+                <tr key={event.id} className="border-b-2 border-ink/10 transition-colors duration-150 last:border-0 hover:bg-paper/70">
                   <td className="px-5 py-4">
-                    <div className="font-semibold text-white">{event.name}</div>
-                    <div className="text-xs text-zinc-500">
+                    <div className="font-display font-bold text-ink">{event.name}</div>
+                    <div className="text-xs text-ink-mute">
                       {event.eventCode} · {event.venue}
                     </div>
                   </td>
                   <td className="px-5 py-4">
                     <CategoryBadge category={event.category} />
                   </td>
-                  <td className="px-5 py-4 text-zinc-400">{formatDateTime(event.startsAt)}</td>
-                  <td className="px-5 py-4 text-right font-medium text-white">
+                  <td className="px-5 py-4 text-ink-soft">{formatDateTime(event.startsAt)}</td>
+                  <td className="px-5 py-4 text-right font-display font-bold text-ink">
                     {formatPrice(event.price)}
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <span className={event.seatsAvailable === 0 ? "font-semibold text-rose-400" : "text-zinc-300"}>
+                    <span
+                      className={
+                        event.seatsAvailable === 0
+                          ? "rounded-full border-2 border-ink bg-pink px-2 py-0.5 font-bold text-ink"
+                          : "font-semibold text-ink-soft"
+                      }
+                    >
                       {event.seatsAvailable}
                     </span>
                   </td>
@@ -372,19 +382,25 @@ export function AdminPage() {
         </div>
       )}
 
-      <Presence>
+      <AnimatePresence>
         {formFor !== null && (
-          <EventFormModal initial={formFor === "new" ? null : formFor} onClose={() => setFormFor(null)} />
+          <EventFormModal
+            key={formFor === "new" ? "new" : formFor.id}
+            initial={formFor === "new" ? null : formFor}
+            onClose={() => setFormFor(null)}
+          />
         )}
-      </Presence>
-      <Presence>
-        {addSeatsFor && <AddSeatsModal event={addSeatsFor} onClose={() => setAddSeatsFor(null)} />}
-      </Presence>
-      <Presence>
+      </AnimatePresence>
+      <AnimatePresence>
+        {addSeatsFor && (
+          <AddSeatsModal key={addSeatsFor.id} event={addSeatsFor} onClose={() => setAddSeatsFor(null)} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
         {deleting && (
-          <Modal title="Delete this event?" onClose={() => setDeleting(null)}>
-            <p className="text-sm text-zinc-300">
-              <span className="font-semibold text-white">{deleting.name}</span> will be
+          <Modal key={deleting.id} title="Delete this event?" onClose={() => setDeleting(null)}>
+            <p className="text-sm font-medium text-ink-soft">
+              <span className="font-bold text-ink">{deleting.name}</span> will be
               permanently removed. Events with existing bookings cannot be deleted.
             </p>
             <div className="mt-5 flex gap-3">
@@ -401,7 +417,7 @@ export function AdminPage() {
             </div>
           </Modal>
         )}
-      </Presence>
+      </AnimatePresence>
     </main>
   );
 }

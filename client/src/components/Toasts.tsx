@@ -6,18 +6,15 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { prefersReducedMotion } from "../lib/motion.js";
+import { AnimatePresence, m } from "motion/react";
 
 interface Toast {
   id: number;
   kind: "success" | "error";
   message: string;
-  /** Set when dismissed; the toast plays its slide-out before removal. */
-  leaving: boolean;
 }
 
 const TOAST_TTL_MS = 4000;
-const TOAST_EXIT_MS = 200;
 
 const ToastContext = createContext<(kind: Toast["kind"], message: string) => void>(
   () => {}
@@ -30,17 +27,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(1);
 
   const dismiss = useCallback((id: number) => {
-    setToasts((ts) => ts.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
-    setTimeout(
-      () => setToasts((ts) => ts.filter((t) => t.id !== id)),
-      prefersReducedMotion() ? 0 : TOAST_EXIT_MS
-    );
+    setToasts((ts) => ts.filter((t) => t.id !== id));
   }, []);
 
   const push = useCallback(
     (kind: Toast["kind"], message: string) => {
       const id = nextId.current++;
-      setToasts((ts) => [...ts, { id, kind, message, leaving: false }]);
+      setToasts((ts) => [...ts, { id, kind, message }]);
       setTimeout(() => dismiss(id), TOAST_TTL_MS);
     },
     [dismiss]
@@ -49,49 +42,49 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2">
-        {toasts.map((t) => {
-          const ok = t.kind === "success";
-          return (
-            <div
-              key={t.id}
-              data-state={t.leaving ? "closed" : "open"}
-              className={`toast card pointer-events-auto relative flex items-start gap-3 overflow-hidden py-3 pl-4 pr-2 text-sm shadow-xl shadow-black/40 ${
-                ok ? "border-lime-400/30 text-lime-100" : "border-rose-500/30 text-rose-100"
-              }`}
-            >
-              <div role="status" className="flex flex-1 items-start gap-3">
+      <ol className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-3">
+        <AnimatePresence initial={false} mode="popLayout">
+          {toasts.map((t) => {
+            const ok = t.kind === "success";
+            return (
+              <m.li
+                key={t.id}
+                layout
+                initial={{ opacity: 0, x: "110%", rotate: 6 }}
+                animate={{ opacity: 1, x: 0, rotate: -1.5 }}
+                exit={{ opacity: 0, x: "110%", rotate: 4, transition: { duration: 0.2, ease: "easeIn" } }}
+                transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                className={`pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-2xl border-2 border-ink py-3 pl-4 pr-2 text-sm font-medium text-ink shadow-[4px_4px_0_0_var(--color-ink)] ${
+                  ok ? "bg-mint" : "bg-pink"
+                }`}
+              >
+                <div role="status" className="flex flex-1 items-start gap-3">
+                  <span
+                    aria-hidden
+                    className="mt-px grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-white font-display text-xs font-extrabold"
+                  >
+                    {ok ? "✓" : "!"}
+                  </span>
+                  <span className="pt-0.5">{t.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(t.id)}
+                  aria-label="Dismiss notification"
+                  className="-my-0.5 shrink-0 rounded-md px-1.5 py-0.5 font-display text-xs font-bold transition-colors hover:bg-ink/10"
+                >
+                  ✕
+                </button>
                 <span
                   aria-hidden
-                  className={`mt-px grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${
-                    ok
-                      ? "bg-lime-400 text-ink-950 shadow-[0_0_12px_rgba(163,230,53,0.6)]"
-                      : "bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.6)]"
-                  }`}
-                >
-                  {ok ? "✓" : "✕"}
-                </span>
-                <span className="pt-px">{t.message}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => dismiss(t.id)}
-                aria-label="Dismiss notification"
-                className="-my-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-xs text-zinc-500 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-lime-400"
-              >
-                ✕
-              </button>
-              <span
-                aria-hidden
-                className={`toast-timer absolute inset-x-0 bottom-0 h-0.5 motion-reduce:hidden ${
-                  ok ? "bg-lime-400/70" : "bg-rose-400/70"
-                }`}
-                style={{ animationDuration: `${TOAST_TTL_MS}ms` }}
-              />
-            </div>
-          );
-        })}
-      </div>
+                  className="absolute inset-x-0 bottom-0 h-1 origin-left bg-ink/70 motion-reduce:hidden"
+                  style={{ animation: `meter-fill ${TOAST_TTL_MS}ms linear reverse forwards` }}
+                />
+              </m.li>
+            );
+          })}
+        </AnimatePresence>
+      </ol>
     </ToastContext.Provider>
   );
 }

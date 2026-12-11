@@ -57,7 +57,12 @@ export interface SearchFilters {
   dateTo?: Date;
   priceMin?: number;
   priceMax?: number;
+  /** Most rows to return. */
+  limit: number;
 }
+
+/** Make user text match literally inside LIKE: escape the escape char and both wildcards. */
+const likeLiteral = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
 const COLUMNS =
   "id, event_code, name, venue, category, starts_at, price, seats_available";
@@ -115,16 +120,18 @@ export const eventsRepo = {
       where.push(clause.replace("?", `$${params.length}`));
     };
 
-    if (f.name) add("name ILIKE ?", `%${f.name}%`);
-    if (f.venue) add("venue ILIKE ?", `%${f.venue}%`);
+    if (f.name) add("name ILIKE ? ESCAPE '\\'", likeLiteral(f.name));
+    if (f.venue) add("venue ILIKE ? ESCAPE '\\'", likeLiteral(f.venue));
     if (f.category) add("category = ?", f.category);
     if (f.dateFrom) add("starts_at >= ?", f.dateFrom);
     if (f.dateTo) add("starts_at <= ?", f.dateTo);
     if (f.priceMin !== undefined) add("price >= ?", f.priceMin);
     if (f.priceMax !== undefined) add("price <= ?", f.priceMax);
 
+    params.push(f.limit);
     const { rows } = await pool.query<EventRow>(
-      `SELECT ${COLUMNS} FROM events WHERE ${where.join(" AND ")} ORDER BY starts_at ASC`,
+      `SELECT ${COLUMNS} FROM events WHERE ${where.join(" AND ")}
+        ORDER BY starts_at ASC LIMIT $${params.length}`,
       params
     );
     return rows;

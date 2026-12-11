@@ -46,15 +46,27 @@ const listSchema = z.object({
   includePast: z.enum(["true", "false"]).optional()
 });
 
-const searchSchema = z.object({
-  name: z.string().trim().min(1).optional(),
-  venue: z.string().trim().min(1).optional(),
-  category: z.enum(CATEGORIES).optional(),
-  dateFrom: isoDate.optional(),
-  dateTo: isoDate.optional(),
-  priceMin: z.coerce.number().nonnegative().optional(),
-  priceMax: z.coerce.number().nonnegative().optional()
-});
+export const SEARCH_LIMIT_MAX = 100;
+
+const searchSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    venue: z.string().trim().min(1).optional(),
+    category: z.enum(CATEGORIES).optional(),
+    dateFrom: isoDate.optional(),
+    dateTo: isoDate.optional(),
+    priceMin: z.coerce.number().nonnegative().optional(),
+    priceMax: z.coerce.number().nonnegative().optional(),
+    limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).default(SEARCH_LIMIT_MAX)
+  })
+  .refine((f) => !f.dateFrom || !f.dateTo || f.dateFrom <= f.dateTo, {
+    path: ["dateFrom"],
+    message: "dateFrom must not be after dateTo"
+  })
+  .refine((f) => f.priceMin === undefined || f.priceMax === undefined || f.priceMin <= f.priceMax, {
+    path: ["priceMin"],
+    message: "priceMin must not be above priceMax"
+  });
 
 export const eventsRouter = Router();
 eventsRouter.use(requireAuth);

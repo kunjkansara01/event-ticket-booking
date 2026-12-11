@@ -209,6 +209,48 @@ describe("GET /api/events/search", () => {
   });
 });
 
+describe("GET /api/events/search: edge cases (finding 23)", () => {
+  const search = (query: string) =>
+    request(app).get(`/api/events/search?${query}`).set("Authorization", asUser());
+  const names = (res: request.Response) => res.body.events.map((e: { name: string }) => e.name);
+
+  it("treats % and _ in the text as literal characters, not wildcards", async () => {
+    await createEvent({ name: "100% Rock" });
+    await createEvent({ name: "1000 Voices" });
+    await createEvent({ name: "A_B Sessions" });
+    await createEvent({ name: "AxB Sessions" });
+
+    expect(names(await search("name=100%25"))).toEqual(["100% Rock"]);
+    expect(names(await search("name=A_B"))).toEqual(["A_B Sessions"]);
+  });
+
+  it("treats a backslash literally too", async () => {
+    await createEvent({ name: "Back\\slash Night" });
+    await createEvent({ name: "Backslash Night" });
+    expect(names(await search("name=k%5Cs"))).toEqual(["Back\\slash Night"]);
+  });
+
+  it("rejects dateFrom after dateTo (400)", async () => {
+    const res = await search("dateFrom=2030-02-01&dateTo=2030-01-01");
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("rejects priceMin above priceMax (400)", async () => {
+    const res = await search("priceMin=500&priceMax=100");
+    expect(res.status).toBe(400);
+  });
+
+  it("caps results with ?limit (1-100)", async () => {
+    for (let i = 0; i < 3; i++) await createEvent();
+    expect((await search("limit=2")).body.events).toHaveLength(2);
+    expect((await search("")).body.events).toHaveLength(3);
+    for (const bad of ["limit=0", "limit=101", "limit=2.5", "limit=abc"]) {
+      expect((await search(bad)).status, bad).toBe(400);
+    }
+  });
+});
+
 describe("PUT /api/events/:id", () => {
   it("lets an admin update event details", async () => {
     const created = await createEvent({ name: "Old Name", price: 100 });

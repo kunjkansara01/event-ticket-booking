@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AnimatePresence, LazyMotion, MotionConfig, m } from "motion/react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, type ReactNode } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext.js";
 import { ToastProvider } from "./components/Toasts.js";
 import { Navbar } from "./components/Navbar.js";
@@ -9,6 +9,7 @@ import { AuthPage } from "./pages/AuthPage.js";
 import { EventsPage } from "./pages/EventsPage.js";
 import { MyBookingsPage } from "./pages/MyBookingsPage.js";
 import { AdminPage } from "./pages/AdminPage.js";
+import { canView, redirectFor, type Access } from "./lib/routes.js";
 
 const loadMotionFeatures = () => import("./lib/motionFeatures.js").then((mod) => mod.default);
 
@@ -16,9 +17,28 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000 } }
 });
 
-function Protected({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
+/**
+ * The only place that redirects. It lives outside <AnimatePresence>: a page that is
+ * animating out keeps re-rendering, and a <Navigate> inside it re-fired on every render
+ * ("Maximum update depth exceeded" on logout or a stale token).
+ */
+function RouteGuard() {
   const { user, loading } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const target = redirectFor(location.pathname, user, loading);
+  const to = target?.to;
+  const from = target?.state?.from;
+
+  useEffect(() => {
+    if (to) navigate(to, { replace: true, state: from ? { from } : undefined });
+  }, [to, from, navigate]);
+  return null;
+}
+
+/** Renders a page only when it may be shown; never navigates (RouteGuard does that). */
+function Protected({ children, access }: { children: ReactNode; access: Access }) {
+  const { user, loading } = useAuth();
   if (loading) {
     return (
       <div className="grid min-h-[60vh] place-items-center font-display font-bold text-ink-mute" role="status">
@@ -26,9 +46,7 @@ function Protected({ children, adminOnly = false }: { children: ReactNode; admin
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  if (adminOnly && user.role !== "admin") return <Navigate to="/events" replace />;
-  return <>{children}</>;
+  return canView(access, user) ? <>{children}</> : null;
 }
 
 /** Login and register share a key so switching between them keeps the form mounted. */
@@ -55,7 +73,7 @@ function AnimatedRoutes() {
         <Route
           path="/events"
           element={
-            <Protected>
+            <Protected access="user">
               <EventsPage />
             </Protected>
           }
@@ -63,7 +81,7 @@ function AnimatedRoutes() {
         <Route
           path="/bookings"
           element={
-            <Protected>
+            <Protected access="user">
               <MyBookingsPage />
             </Protected>
           }
@@ -71,12 +89,12 @@ function AnimatedRoutes() {
         <Route
           path="/admin"
           element={
-            <Protected adminOnly>
+            <Protected access="admin">
               <AdminPage />
             </Protected>
           }
         />
-        <Route path="*" element={<Navigate to="/events" replace />} />
+        <Route path="*" element={null} />
       </Routes>
       </m.div>
     </AnimatePresence>
@@ -93,6 +111,7 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
           <BrowserRouter>
+            <RouteGuard />
             <Navbar />
             <AnimatedRoutes />
           </BrowserRouter>

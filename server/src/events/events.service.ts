@@ -1,5 +1,5 @@
 import { bookingsRepo } from "../bookings/bookings.repo.js";
-import { ConflictError, NotFoundError } from "../errors.js";
+import { ConflictError, NotFoundError, isUniqueViolation } from "../errors.js";
 import {
   eventsRepo,
   toEventDto,
@@ -11,10 +11,15 @@ import {
 const codeTaken = () =>
   new ConflictError("EVENT_CODE_TAKEN", "An event with this code already exists");
 
+/** The pre-checks answer the common case; the UNIQUE index settles races between them. */
+const rethrowCodeTaken = (err: unknown): never => {
+  throw isUniqueViolation(err, "events_event_code_key") ? codeTaken() : err;
+};
+
 export const eventsService = {
   async create(input: NewEvent): Promise<EventDto> {
     if (await eventsRepo.findByCode(input.eventCode)) throw codeTaken();
-    return toEventDto(await eventsRepo.create(input));
+    return toEventDto(await eventsRepo.create(input).catch(rethrowCodeTaken));
   },
 
   async listUpcoming(): Promise<EventDto[]> {
@@ -35,7 +40,7 @@ export const eventsService = {
       const existing = await eventsRepo.findByCode(patch.eventCode);
       if (existing && existing.id !== id) throw codeTaken();
     }
-    const updated = await eventsRepo.update(id, patch);
+    const updated = await eventsRepo.update(id, patch).catch(rethrowCodeTaken);
     if (!updated) throw new NotFoundError("Event not found");
     return toEventDto(updated);
   },

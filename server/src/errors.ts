@@ -46,6 +46,15 @@ export class ConflictError extends AppError {
 
 type ErrorReply = [status: number, code: string, message: string];
 
+/** True when `err` is Postgres' unique_violation (23505), optionally on one named constraint. */
+export function isUniqueViolation(err: unknown, constraint?: string): boolean {
+  return (
+    err instanceof pg.DatabaseError &&
+    err.code === "23505" &&
+    (constraint === undefined || err.constraint === constraint)
+  );
+}
+
 /**
  * Postgres errors that only a request can cause (a malformed value, a number out of range,
  * a uniqueness or reference race), mapped to client errors. Anything else stays a 500.

@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { buildApp } from "../src/app.js";
 import { pool } from "../src/db/pool.js";
-import { ensureSchema, truncateAll, closePool } from "./helpers/db.js";
+import { ensureSchema, truncateAll, closePool, waitForLockWaiters } from "./helpers/db.js";
 import { createAdmin, createUser } from "./helpers/auth.js";
 import { eventPayload } from "./helpers/events.js";
 
@@ -50,20 +50,6 @@ describe("concurrent bookings", () => {
     expect(countRows[0].n).toBe(10);
   });
 });
-
-/** Poll until `n` sessions in this database are waiting on a lock (or fail after 10 s). */
-async function waitForLockWaiters(n: number): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const { rows } = await pool.query(
-      `SELECT count(*)::int AS n FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`
-    );
-    if (rows[0].n >= n) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error(`timed out waiting for ${n} lock waiters`);
-}
 
 describe("concurrent cancellations", () => {
   it("8 parallel cancels of one booking: exactly one succeeds and seats are restored once", async () => {

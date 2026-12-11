@@ -1,9 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { NotFoundError } from "../errors.js";
 import { authService } from "./auth.service.js";
 import { requireAuth, type AuthenticatedRequest } from "./middleware.js";
-import { usersRepo, toPublicUser } from "./users.repo.js";
 
 const registerSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
@@ -37,12 +35,7 @@ authRouter.post("/login", async (req, res, next) => {
   }
 });
 
-authRouter.get("/me", requireAuth, async (req: AuthenticatedRequest, res, next) => {
-  try {
-    const row = await usersRepo.findById(req.auth!.userId);
-    if (!row) throw new NotFoundError("User no longer exists");
-    res.json({ user: toPublicUser(row) });
-  } catch (err) {
-    next(err);
-  }
+authRouter.get("/me", requireAuth, (req: AuthenticatedRequest, res) => {
+  // requireAuth has already loaded the (current) user.
+  res.json({ user: req.auth!.user });
 });

@@ -130,11 +130,18 @@ export const bookingsRepo = {
     return rows;
   },
 
-  async existsForEvent(eventId: string): Promise<boolean> {
-    const { rowCount } = await pool.query(
-      "SELECT 1 FROM bookings WHERE event_id = $1 LIMIT 1",
+  /** Only confirmed bookings block deleting an event; cancelled ones are history. */
+  async hasConfirmedForEvent(client: pg.PoolClient, eventId: string): Promise<boolean> {
+    const { rowCount } = await client.query(
+      "SELECT 1 FROM bookings WHERE event_id = $1 AND status = 'confirmed' LIMIT 1",
       [eventId]
     );
     return (rowCount ?? 0) > 0;
+  },
+
+  async deleteCancelledForEvent(client: pg.PoolClient, eventId: string): Promise<void> {
+    await client.query("DELETE FROM bookings WHERE event_id = $1 AND status = 'cancelled'", [
+      eventId
+    ]);
   }
 };

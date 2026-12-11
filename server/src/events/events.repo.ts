@@ -170,8 +170,13 @@ export const eventsRepo = {
     return rows[0] ?? null;
   },
 
-  async delete(id: string): Promise<boolean> {
-    const { rowCount } = await pool.query("DELETE FROM events WHERE id = $1", [id]);
+  /** Lock the event row so no booking can claim seats while it is being deleted. */
+  async lockForUpdate(client: pg.PoolClient, id: string): Promise<boolean> {
+    const { rowCount } = await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [id]);
     return (rowCount ?? 0) > 0;
+  },
+
+  async delete(client: pg.PoolClient, id: string): Promise<void> {
+    await client.query("DELETE FROM events WHERE id = $1", [id]);
   }
 };

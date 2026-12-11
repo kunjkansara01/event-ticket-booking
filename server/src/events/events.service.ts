@@ -1,4 +1,5 @@
 import { bookingsRepo } from "../bookings/bookings.repo.js";
+import { withTransaction } from "../db/pool.js";
 import { ConflictError, NotFoundError, isUniqueViolation } from "../errors.js";
 import {
   eventsRepo,
@@ -51,14 +52,22 @@ export const eventsService = {
     return toEventDto(updated);
   },
 
+  /**
+   * Delete an event nobody holds tickets for. Cancelled bookings go with it (they would
+   * point at nothing). The event row is locked first, so a booking cannot land between
+   * the check and the delete.
+   */
   async delete(id: string): Promise<void> {
-    if (await bookingsRepo.existsForEvent(id)) {
-      throw new ConflictError(
-        "EVENT_HAS_BOOKINGS",
-        "This event has bookings and cannot be deleted"
-      );
-    }
-    const deleted = await eventsRepo.delete(id);
-    if (!deleted) throw new NotFoundError("Event not found");
+    await withTransaction(async (client) => {
+      if (!(await eventsRepo.lockForUpdate(client, id))) throw new NotFoundError("Event not found");
+      if (await bookingsRepo.hasConfirmedForEvent(client, id)) {
+        throw new ConflictError(
+          "EVENT_HAS_BOOKINGS",
+          "This event has confirmed bookings and cannot be deleted"
+        );
+      }
+      await bookingsRepo.deleteCancelledForEvent(client, id);
+      await eventsRepo.delete(client, id);
+    });
   }
 };

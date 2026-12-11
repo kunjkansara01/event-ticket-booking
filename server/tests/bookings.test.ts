@@ -272,15 +272,45 @@ describe("POST /api/bookings/:id/cancel", () => {
 });
 
 describe("DELETE /api/events/:id with bookings", () => {
-  it("refuses to delete an event that has bookings (409)", async () => {
+  const deleteEvent = (id: string) =>
+    request(app).delete(`/api/events/${id}`).set("Authorization", `Bearer ${admin.token}`);
+  const cancel = (bookingId: string) =>
+    request(app).post(`/api/bookings/${bookingId}/cancel`).set("Authorization", `Bearer ${user.token}`);
+
+  it("refuses to delete an event that has confirmed bookings (409)", async () => {
     const event = await createEvent();
     await book(event.id, 1);
 
-    const res = await request(app)
-      .delete(`/api/events/${event.id}`)
-      .set("Authorization", `Bearer ${admin.token}`);
+    const res = await deleteEvent(event.id);
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("EVENT_HAS_BOOKINGS");
+  });
+
+  it("deletes an event whose bookings are all cancelled, along with those bookings (finding 22)", async () => {
+    const event = await createEvent();
+    const first = await book(event.id, 2);
+    const second = await book(event.id, 1);
+    await cancel(first.body.booking.id);
+    await cancel(second.body.booking.id);
+
+    const res = await deleteEvent(event.id);
+    expect(res.status).toBe(204);
+
+    const { rows } = await pool.query("SELECT count(*)::int AS n FROM bookings WHERE event_id = $1", [event.id]);
+    expect(rows[0].n).toBe(0);
+    const mine = await request(app).get("/api/bookings/me").set("Authorization", `Bearer ${user.token}`);
+    expect(mine.body.bookings).toHaveLength(0);
+  });
+
+  it("still refuses when only some bookings are cancelled", async () => {
+    const event = await createEvent();
+    const first = await book(event.id, 2);
+    await book(event.id, 1);
+    await cancel(first.body.booking.id);
+
+    const res = await deleteEvent(event.id);
+    expect(res.status).toBe(409);
+    expect(await seatsOf(event.id)).toBe(99);
   });
 });

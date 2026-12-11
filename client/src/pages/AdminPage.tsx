@@ -496,7 +496,7 @@ export function AdminPage() {
           <Modal key={deleting.id} title="Delete this event?" onClose={() => setDeleting(null)}>
             <p className="text-sm font-medium text-ink-soft">
               <span className="font-bold text-ink">{deleting.name}</span> will be
-              permanently removed. Events with existing bookings cannot be deleted.
+              permanently removed, along with any cancelled bookings. Events with confirmed bookings cannot be deleted.
             </p>
             <div className="mt-5 flex gap-3">
               <button className="btn-ghost flex-1" onClick={() => setDeleting(null)}>

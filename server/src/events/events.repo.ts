@@ -180,6 +180,37 @@ export const eventsRepo = {
   },
 
   /** Increment seats; returns the updated row or null when the event is unknown. */
+  /**
+   * Atomically claim seats: decrements only while the event has not started (by the
+   * database's clock) and enough seats remain. Returns false otherwise. This single
+   * conditional UPDATE is what makes overselling impossible, even under concurrent requests.
+   */
+  async claimSeats(
+    client: pg.PoolClient,
+    eventId: string,
+    tickets: number
+  ): Promise<boolean> {
+    const { rowCount } = await client.query(
+      `UPDATE events
+         SET seats_available = seats_available - $2
+       WHERE id = $1 AND starts_at > now() AND seats_available >= $2`,
+      [eventId, tickets]
+    );
+    return (rowCount ?? 0) > 0;
+  },
+
+  /** Give seats back (a cancellation). */
+  async releaseSeats(
+    client: pg.PoolClient,
+    eventId: string,
+    tickets: number
+  ): Promise<void> {
+    await client.query(
+      "UPDATE events SET seats_available = seats_available + $2 WHERE id = $1",
+      [eventId, tickets]
+    );
+  },
+
   async addSeats(id: string, seats: number): Promise<EventRow | null> {
     const { rows } = await pool.query<EventRow>(
       `UPDATE events SET seats_available = seats_available + $2

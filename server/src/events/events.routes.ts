@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireAdmin, type AuthenticatedRequest } from "../auth/middleware.js";
+import { requireAdmin, type AuthenticatedRequest } from "../auth/middleware.js";
 import { ForbiddenError } from "../errors.js";
 import { INT4_MAX, PRICE_MAX, validateIdParam } from "../validation.js";
 import { CATEGORIES } from "./events.repo.js";
@@ -42,6 +42,14 @@ const createEventSchema = baseEventSchema.refine((e) => e.startsAt.getTime() > D
  */
 const updateEventSchema = baseEventSchema.omit({ seatsAvailable: true }).partial().strict();
 
+const addSeatsSchema = z.object({
+  seats: z
+    .number({ invalid_type_error: "Seat count must be a number" })
+    .int("Seat count must be a whole number")
+    .min(1, "You must add at least one seat")
+    .max(INT4_MAX, "Too many seats")
+});
+
 const listSchema = z.object({
   includePast: z.enum(["true", "false"]).optional()
 });
@@ -68,8 +76,8 @@ const searchSchema = z
     message: "priceMin must not be above priceMax"
   });
 
+/** Event catalogue and seat inventory: mounted under /api/events, behind requireAuth. */
 export const eventsRouter = Router();
-eventsRouter.use(requireAuth);
 eventsRouter.param("id", validateIdParam);
 
 eventsRouter.post("/", requireAdmin, async (req, res, next) => {
@@ -99,6 +107,15 @@ eventsRouter.get("/search", async (req, res, next) => {
   try {
     const filters = searchSchema.parse(req.query);
     res.json({ events: await eventsService.search(filters) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.post("/:id/add-seats", requireAdmin, async (req, res, next) => {
+  try {
+    const { seats } = addSeatsSchema.parse(req.body);
+    res.json({ event: await eventsService.addSeats(req.params.id!, seats) });
   } catch (err) {
     next(err);
   }

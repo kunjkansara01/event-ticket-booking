@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { authRouter } from "./auth/auth.routes.js";
+import { requireAuth } from "./auth/middleware.js";
 import { eventsRouter } from "./events/events.routes.js";
 import { bookingsRouter, eventBookingRouter } from "./bookings/bookings.routes.js";
 import { config } from "./config.js";
@@ -44,9 +45,10 @@ export function buildApp(options: Partial<AppOptions> = {}): express.Express {
     }),
     authRouter
   );
-  app.use("/api/events", eventBookingRouter);
-  app.use("/api/events", eventsRouter);
-  app.use("/api/bookings", bookingsRouter);
+  // requireAuth is mounted once per prefix (not inside each router), so a request is
+  // authenticated, and its user loaded, exactly once whichever router answers it.
+  app.use("/api/events", requireAuth, eventsRouter, eventBookingRouter);
+  app.use("/api/bookings", requireAuth, bookingsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });

@@ -32,7 +32,7 @@ export const bookingsService = {
    */
   async book(userId: string, eventId: string, tickets: number): Promise<BookingDto> {
     return withTransaction(async (client) => {
-      if (!(await bookingsRepo.claimSeats(client, eventId, tickets))) {
+      if (!(await eventsRepo.claimSeats(client, eventId, tickets))) {
         const state = await eventsRepo.seatState(client, eventId);
         if (!state) throw new NotFoundError("Event not found");
         if (state.started) throw eventStarted();
@@ -64,7 +64,7 @@ export const bookingsService = {
       const state = await eventsRepo.seatState(client, booking.event_id);
       if (state?.started) throw eventStarted();
 
-      await bookingsRepo.releaseSeats(client, booking.event_id, booking.tickets);
+      await eventsRepo.releaseSeats(client, booking.event_id, booking.tickets);
       const cancelled = await bookingsRepo.markCancelled(client, bookingId);
       return toBookingDto(cancelled);
     });

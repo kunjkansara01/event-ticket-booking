@@ -35,6 +35,13 @@ const createEventSchema = baseEventSchema.refine((e) => e.startsAt.getTime() > D
   message: "Start time must be in the future"
 });
 
+/**
+ * Update: any detail except seatsAvailable, which bookings and add-seats own (a PUT would
+ * overwrite seats sold since the form was opened). Strict, so unknown fields are refused
+ * rather than silently dropped.
+ */
+const updateEventSchema = baseEventSchema.omit({ seatsAvailable: true }).partial().strict();
+
 const listSchema = z.object({
   includePast: z.enum(["true", "false"]).optional()
 });
@@ -87,7 +94,7 @@ eventsRouter.get("/search", async (req, res, next) => {
 
 eventsRouter.put("/:id", requireAdmin, async (req, res, next) => {
   try {
-    const patch = baseEventSchema.partial().parse(req.body);
+    const patch = updateEventSchema.parse(req.body);
     res.json({ event: await eventsService.update(req.params.id!, patch) });
   } catch (err) {
     next(err);

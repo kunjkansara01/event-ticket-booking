@@ -21,7 +21,7 @@ export type MockRoutes = Record<string, { status: number; body: unknown }>;
 
 /** Stub fetch: answers by pathname; returns the spy so tests can inspect requested URLs. */
 export function mockApi(routes: MockRoutes) {
-  const spy = vi.fn(async (input: RequestInfo | URL) => {
+  const spy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
     const hit = routes[path] ?? { status: 404, body: { error: { code: "NOT_FOUND", message: "Not found" } } };
     return new Response(JSON.stringify(hit.body), {

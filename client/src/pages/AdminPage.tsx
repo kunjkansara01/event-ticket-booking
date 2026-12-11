@@ -77,15 +77,16 @@ function EventFormModal({
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    save.mutate({
+    const details = {
       eventCode: form.eventCode.trim(),
       name: form.name.trim(),
       venue: form.venue.trim(),
       category: form.category,
       startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : "",
-      price: Number(form.price),
-      seatsAvailable: Number(form.seatsAvailable)
-    });
+      price: Number(form.price)
+    };
+    // Seats are set once at creation; afterwards bookings and "+ Seats" own them.
+    save.mutate(editing ? details : { ...details, seatsAvailable: Number(form.seatsAvailable) });
   }
 
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
@@ -180,21 +181,42 @@ function EventFormModal({
               required
             />
           </div>
-          <div>
-            <label htmlFor="f-seats" className="label">
-              Seats
-            </label>
-            <input
-              id="f-seats"
-              type="number"
-              min="0"
-              className="input"
-              value={form.seatsAvailable}
-              onChange={(e) => set({ seatsAvailable: e.target.value })}
-              required
-            />
-          </div>
+          {editing ? (
+            <div>
+              <span className="label" id="f-seats-label">
+                Seats
+              </span>
+              <p
+                aria-labelledby="f-seats-label"
+                aria-describedby="f-seats-hint"
+                className="flex h-[46px] items-center font-display text-lg font-bold text-ink"
+              >
+                {initial.seatsAvailable}
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="f-seats" className="label">
+                Seats
+              </label>
+              <input
+                id="f-seats"
+                type="number"
+                min="0"
+                className="input"
+                value={form.seatsAvailable}
+                onChange={(e) => set({ seatsAvailable: e.target.value })}
+                required
+              />
+            </div>
+          )}
         </div>
+
+        {editing && (
+          <p id="f-seats-hint" className="-mt-1 text-xs font-medium text-ink-mute">
+            Seats change through bookings. To release more, use “+ Seats” in the list.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="rounded-xl border-2 border-ink bg-pink px-3 py-2 text-sm font-semibold text-ink">

@@ -250,6 +250,29 @@ describe("PUT /api/events/:id", () => {
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("EVENT_CODE_TAKEN");
   });
+
+  it("refuses to overwrite seatsAvailable, which bookings own (400, seats unchanged)", async () => {
+    const created = await createEvent({ seatsAvailable: 100 });
+    const id = created.body.event.id;
+    const res = await request(app)
+      .put(`/api/events/${id}`)
+      .set("Authorization", asAdmin())
+      .send({ name: "Renamed", seatsAvailable: 5000 });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+
+    const list = await request(app).get("/api/events").set("Authorization", asUser());
+    expect(list.body.events[0]).toMatchObject({ name: "Midnight Synthwave Live", seatsAvailable: 100 });
+  });
+
+  it("rejects fields it does not know (no mass assignment)", async () => {
+    const created = await createEvent();
+    const res = await request(app)
+      .put(`/api/events/${created.body.event.id}`)
+      .set("Authorization", asAdmin())
+      .send({ name: "Renamed", id: "00000000-0000-0000-0000-000000000000" });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("DELETE /api/events/:id", () => {

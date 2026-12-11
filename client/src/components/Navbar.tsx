@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
-import { m } from "motion/react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { AnimatePresence, m } from "motion/react";
 import { useAuth } from "../context/AuthContext.js";
 
 /*
@@ -9,6 +9,8 @@ import { useAuth } from "../context/AuthContext.js";
  * Scroll awareness: an IntersectionObserver watches a 1px sentinel at the top of the page,
  * so there is no scroll listener at all. When the sentinel leaves the viewport, the bar's
  * backdrop fades and scales in, and the row eases smaller, all with transform/opacity.
+ * Phones (below md): the links, account and Log out fold into a Menu panel, so the bar
+ * never runs wider than the screen.
  */
 
 const PILL_SPRING = { type: "spring", stiffness: 420, damping: 32 } as const;
@@ -56,9 +58,41 @@ function NavItem({ to, children }: { to: string; children: string }) {
   );
 }
 
+function MobileMenuLink({ to, children }: { to: string; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `block rounded-xl border-2 px-4 py-3 font-display font-bold ${
+          isActive ? "border-ink bg-sun text-ink shadow-[2px_2px_0_0_var(--color-ink)]" : "border-transparent text-ink-soft"
+        }`
+      }
+    >
+      {children}
+    </NavLink>
+  );
+}
+
 export function Navbar() {
   const { user, logout } = useAuth();
   const { sentinel, scrolled } = useScrolled();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  // Close the menu whenever the route changes (a link was used) or the user signs out.
+  useEffect(() => setMenuOpen(false), [location.pathname, user]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   return (
     <>
@@ -91,7 +125,7 @@ export function Navbar() {
             </Link>
 
             {user && (
-              <nav className="flex items-center gap-1" aria-label="Main">
+              <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
                 <NavItem to="/events">Explore</NavItem>
                 <NavItem to="/bookings">My Bookings</NavItem>
                 {user.role === "admin" && <NavItem to="/admin">Admin</NavItem>}
@@ -99,7 +133,7 @@ export function Navbar() {
             )}
 
             {user ? (
-              <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-3 md:flex">
                 <div className="hidden text-right sm:block">
                   <div className="font-display text-sm font-bold text-ink">{user.name}</div>
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">
@@ -121,7 +155,50 @@ export function Navbar() {
                 Sign in
               </Link>
             )}
+
+            {user && (
+              <button
+                ref={toggleRef}
+                type="button"
+                className="btn-ghost px-3 py-2 text-xs md:hidden"
+                aria-expanded={menuOpen}
+                aria-controls="mobile-menu"
+                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                onClick={() => setMenuOpen((open) => !open)}
+              >
+                <span aria-hidden>{menuOpen ? "✕" : "☰"}</span>
+                <span aria-hidden className="ml-1.5">Menu</span>
+              </button>
+            )}
           </div>
+
+          <AnimatePresence>
+            {user && menuOpen && (
+              <m.nav
+                id="mobile-menu"
+                aria-label="Mobile"
+                className="card relative mt-2 space-y-1 p-3 md:hidden"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}
+                exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
+              >
+                <MobileMenuLink to="/events">Explore</MobileMenuLink>
+                <MobileMenuLink to="/bookings">My Bookings</MobileMenuLink>
+                {user.role === "admin" && <MobileMenuLink to="/admin">Admin</MobileMenuLink>}
+                <div className="mt-2 flex items-center justify-between gap-3 border-t-2 border-ink/10 px-1 pt-3">
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-sm font-bold text-ink">{user.name}</div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">
+                      {user.role}
+                    </div>
+                  </div>
+                  <button onClick={logout} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">
+                    Log out
+                  </button>
+                </div>
+              </m.nav>
+            )}
+          </AnimatePresence>
         </div>
       </header>
     </>

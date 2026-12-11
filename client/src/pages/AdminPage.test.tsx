@@ -46,4 +46,16 @@ describe("AdminPage", () => {
     const upcomingRow = within(table).getByText("Upcoming Gig").closest("tr")!;
     expect(within(upcomingRow).getByRole("button", { name: /seats/i })).toBeInTheDocument();
   });
+
+  it("also renders each event as a card for phones, with the same actions (finding 15)", async () => {
+    mockApi({ "/api/events": { status: 200, body: { events: [event({})] } } });
+    renderWithProviders(<AdminPage />);
+
+    const list = await screen.findByRole("list", { name: /events/i });
+    const card = within(list).getByRole("listitem");
+    expect(within(card).getByText("Upcoming Gig")).toBeInTheDocument();
+    for (const name of [/seats/i, /edit/i, /delete/i]) {
+      expect(within(card).getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
 });

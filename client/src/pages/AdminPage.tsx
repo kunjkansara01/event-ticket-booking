@@ -264,6 +264,45 @@ function AddSeatsModal({ event, onClose }: { event: EventDto; onClose: () => voi
   );
 }
 
+interface RowActions {
+  event: EventDto;
+  past: boolean;
+  onSeats: (e: EventDto) => void;
+  onEdit: (e: EventDto) => void;
+  onDelete: (e: EventDto) => void;
+}
+
+/** The same three actions for a table row and a phone card. */
+function EventActions({ event, past, onSeats, onEdit, onDelete }: RowActions) {
+  return (
+    <>
+      {!past && (
+        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => onSeats(event)}>
+          + Seats
+        </button>
+      )}
+      <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => onEdit(event)}>
+        Edit
+      </button>
+      <button className="btn-danger px-2.5 py-1 text-xs" onClick={() => onDelete(event)}>
+        Delete
+      </button>
+    </>
+  );
+}
+
+const SeatCount = ({ seats }: { seats: number }) => (
+  <span
+    className={
+      seats === 0
+        ? "rounded-full border-2 border-ink bg-pink px-2 py-0.5 font-bold text-ink"
+        : "font-semibold text-ink-soft"
+    }
+  >
+    {seats}
+  </span>
+);
+
 export function AdminPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -291,6 +330,7 @@ export function AdminPage() {
   });
 
   const events = data?.events ?? [];
+  const actions = { onSeats: setAddSeatsFor, onEdit: setFormFor, onDelete: setDeleting };
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
@@ -325,7 +365,47 @@ export function AdminPage() {
           No events yet. Add your first one.
         </div>
       ) : (
-        <div className="card animate-rise-in overflow-x-auto overflow-y-hidden">
+        <>
+        {/* Phones: one card per event (the table needs ~720px). */}
+        <ul aria-label="Events" className="stagger space-y-3 sm:hidden">
+          {events.map((event) => {
+            const past = hasStarted(event);
+            return (
+              <li key={event.id} className={`card p-4 ${past ? "bg-paper" : ""}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 font-display font-bold text-ink">
+                      {event.name}
+                      {past && <span className="sticker bg-paper-deep px-2 py-0 text-[10px]">Past</span>}
+                    </div>
+                    <div className="mt-0.5 break-words text-xs text-ink-mute">
+                      {event.eventCode} · {event.venue}
+                    </div>
+                  </div>
+                  <CategoryBadge category={event.category} />
+                </div>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                  <div className="col-span-3">
+                    <dt className="sr-only">When</dt>
+                    <dd className="font-medium text-ink-soft">{formatDateTime(event.startsAt)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold uppercase tracking-wider text-ink-mute">Price</dt>
+                    <dd className="font-display text-sm font-bold text-ink">{formatPrice(event.price)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold uppercase tracking-wider text-ink-mute">Seats</dt>
+                    <dd className="text-sm"><SeatCount seats={event.seatsAvailable} /></dd>
+                  </div>
+                </dl>
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <EventActions event={event} past={past} {...actions} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="card animate-rise-in hidden overflow-x-auto overflow-y-hidden sm:block">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b-2 border-ink bg-paper text-left font-display text-[11px] font-extrabold uppercase tracking-wider text-ink">
@@ -359,29 +439,11 @@ export function AdminPage() {
                     {formatPrice(event.price)}
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <span
-                      className={
-                        event.seatsAvailable === 0
-                          ? "rounded-full border-2 border-ink bg-pink px-2 py-0.5 font-bold text-ink"
-                          : "font-semibold text-ink-soft"
-                      }
-                    >
-                      {event.seatsAvailable}
-                    </span>
+                    <SeatCount seats={event.seatsAvailable} />
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-2">
-                      {!past && (
-                        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setAddSeatsFor(event)}>
-                          + Seats
-                        </button>
-                      )}
-                      <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setFormFor(event)}>
-                        Edit
-                      </button>
-                      <button className="btn-danger px-2.5 py-1 text-xs" onClick={() => setDeleting(event)}>
-                        Delete
-                      </button>
+                      <EventActions event={event} past={past} {...actions} />
                     </div>
                   </td>
                 </tr>
@@ -390,6 +452,7 @@ export function AdminPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <AnimatePresence>

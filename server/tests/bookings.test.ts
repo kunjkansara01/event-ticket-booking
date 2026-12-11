@@ -64,6 +64,23 @@ describe("POST /api/events/:id/book", () => {
     expect(await seatsOf(event.id)).toBe(7);
   });
 
+  it("keeps the price captured at booking time after the event's price changes", async () => {
+    const event = await createEvent({ price: 500, seatsAvailable: 10 });
+    expect((await book(event.id, 3)).body.booking.totalPrice).toBe(1500);
+
+    const reprice = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ price: 900 });
+    expect(reprice.status).toBe(200);
+
+    const mine = await request(app).get("/api/bookings/me").set("Authorization", `Bearer ${user.token}`);
+    expect(mine.body.bookings).toHaveLength(1);
+    expect(mine.body.bookings[0].totalPrice).toBe(1500);
+    // …while a new booking pays the new price.
+    expect((await book(event.id, 1)).body.booking.totalPrice).toBe(900);
+  });
+
   it.each([
     ["zero", 0],
     ["negative", -2],

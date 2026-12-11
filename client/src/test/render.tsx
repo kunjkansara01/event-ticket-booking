@@ -17,13 +17,20 @@ export function renderWithProviders(ui: ReactElement, { route = "/" } = {}) {
   );
 }
 
-export type MockRoutes = Record<string, { status: number; body: unknown }>;
+export type MockReply = { status: number; body: unknown };
+/** One reply for every call, or a list answered in order (the last one repeats). */
+export type MockRoutes = Record<string, MockReply | MockReply[]>;
 
 /** Stub fetch: answers by pathname; returns the spy so tests can inspect requested URLs. */
 export function mockApi(routes: MockRoutes) {
+  const calls: Record<string, number> = {};
   const spy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
-    const hit = routes[path] ?? { status: 404, body: { error: { code: "NOT_FOUND", message: "Not found" } } };
+    const route = routes[path];
+    const n = (calls[path] = (calls[path] ?? 0) + 1);
+    const hit = Array.isArray(route)
+      ? route[Math.min(n, route.length) - 1]!
+      : route ?? { status: 404, body: { error: { code: "NOT_FOUND", message: "Not found" } } };
     return new Response(JSON.stringify(hit.body), {
       status: hit.status,
       headers: { "Content-Type": "application/json" }

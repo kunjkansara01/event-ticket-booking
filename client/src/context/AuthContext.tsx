@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { api, tokenStore } from "../lib/api.js";
+import { AUTH_EXPIRED_EVENT, api, tokenStore } from "../lib/api.js";
 import type { User } from "../lib/types.js";
 
 interface AuthResponse {
@@ -36,6 +36,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((res) => setUser(res.user))
       .catch(() => tokenStore.clear())
       .finally(() => setLoading(false));
+  }, []);
+
+  // Any request rejected for an expired or revoked token signs out; RouteGuard then
+  // sends the visitor to /login, remembering the page they were on.
+  useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
   const applyAuth = (res: AuthResponse) => {

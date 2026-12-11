@@ -6,6 +6,7 @@ import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
 import { formatDateTime, formatPrice } from "../lib/format.js";
 import { hasStarted } from "../lib/events.js";
 import { CategoryBadge } from "../components/CategoryBadge.js";
+import { ErrorPanel } from "../components/ErrorPanel.js";
 import { Modal } from "../components/Modal.js";
 import { useToast } from "../components/Toasts.js";
 
@@ -332,7 +333,7 @@ export function AdminPage() {
   const [addSeatsFor, setAddSeatsFor] = useState<EventDto | null>(null);
   const [deleting, setDeleting] = useState<EventDto | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["events", "admin"],
     // Admins manage past events too (edit or delete them), so ask for everything.
     queryFn: () => api.get<{ events: EventDto[] }>("/api/events?includePast=true")
@@ -382,6 +383,8 @@ export function AdminPage() {
             <div key={i} className="skeleton h-12 rounded-xl" aria-hidden />
           ))}
         </div>
+      ) : isError ? (
+        <ErrorPanel title="Couldn't load events" error={error} onRetry={() => refetch()} />
       ) : events.length === 0 ? (
         <div className="card animate-rise-in bg-sun p-14 text-center font-medium text-ink-soft">
           No events yet. Add your first one.

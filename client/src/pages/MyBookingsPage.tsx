@@ -8,6 +8,7 @@ import { formatDateTime, formatPrice } from "../lib/format.js";
 import { CategoryAccent, CategoryBadge } from "../components/CategoryBadge.js";
 import { Modal } from "../components/Modal.js";
 import { useToast } from "../components/Toasts.js";
+import { ErrorPanel } from "../components/ErrorPanel.js";
 
 /*
  * Ticket geometry. The stub is a fixed-size strip (bottom on phones, right
@@ -95,7 +96,7 @@ export function MyBookingsPage() {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<BookingDto | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["bookings"],
     queryFn: () => api.get<{ bookings: BookingDto[] }>("/api/bookings/me")
   });
@@ -141,6 +142,8 @@ export function MyBookingsPage() {
             <TicketSkeleton key={i} />
           ))}
         </div>
+      ) : isError ? (
+        <ErrorPanel title="Couldn't load your bookings" error={error} onRetry={() => refetch()} />
       ) : bookings.length === 0 ? (
         <div className="card animate-rise-in bg-sun p-14 text-center">
           <div className="text-5xl" aria-hidden>

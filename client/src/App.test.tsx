@@ -73,6 +73,34 @@ describe("route guard", () => {
     expect(depthErrors(consoleError)).toHaveLength(0);
   });
 
+  it("an expired session mid-use (401) clears the token and goes to /login (finding 26)", async () => {
+    localStorage.setItem("token", "was-valid");
+    window.history.pushState({}, "", "/bookings");
+    mockApi({
+      "/api/auth/me": { status: 200, body: { user: USER } },
+      "/api/bookings/me": { status: 401, body: { error: { code: "INVALID_TOKEN", message: "Invalid or expired token" } } }
+    });
+
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe("/login"));
+    expect(localStorage.getItem("token")).toBeNull();
+    // ...and after signing back in it returns to the page it was on.
+    expect(await screen.findByRole("button", { name: /sign in/i })).toBeInTheDocument();
+  });
+
+  it("a wrong password on the login form is not treated as an expired session", async () => {
+    window.history.pushState({}, "", "/login");
+    mockApi({
+      "/api/auth/login": { status: 401, body: { error: { code: "INVALID_CREDENTIALS", message: "Incorrect email or password" } } }
+    });
+
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText(/email/i), "demo@example.com");
+    await userEvent.type(screen.getByLabelText(/password/i), "wrong-password");
+    await userEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+    expect(await screen.findByText(/incorrect email or password/i)).toBeInTheDocument();
+  });
+
   it("redirects an unknown route to /events without a loop", async () => {
     localStorage.setItem("token", "valid");
     window.history.pushState({}, "", "/does-not-exist");

@@ -11,6 +11,12 @@ export class ApiError extends Error {
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
+/** Fired on window when the API rejects our token mid-session; AuthProvider signs out. */
+export const AUTH_EXPIRED_EVENT = "auth:expired";
+
+/** Endpoints where a 401 means "wrong credentials", not "your session is over". */
+const CREDENTIAL_PATHS = ["/api/auth/login", "/api/auth/register"];
+
 export const tokenStore = {
   get: () => localStorage.getItem("token"),
   set: (token: string) => localStorage.setItem("token", token),
@@ -28,6 +34,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined
   });
+
+  if (res.status === 401 && token && !CREDENTIAL_PATHS.includes(path)) {
+    tokenStore.clear();
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
 
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => null);

@@ -10,6 +10,7 @@ import { useToast } from "../components/Toasts.js";
 import { categoryAccent, categoryInk } from "../lib/categoryTheme.js";
 import { RotatingText } from "../components/fx/RotatingText.js";
 import { Marquee } from "../components/fx/Marquee.js";
+import { ErrorPanel } from "../components/ErrorPanel.js";
 
 interface Filters {
   name: string;
@@ -130,7 +131,7 @@ export function EventsPage() {
   const queryString = buildQuery({ ...filters, name: debouncedName });
   const hasFilters = queryString.length > 0;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["events", queryString],
     queryFn: () =>
       api.get<{ events: EventDto[] }>(
@@ -277,9 +278,7 @@ export function EventsPage() {
           ))}
         </div>
       ) : isError ? (
-        <div className="card animate-rise-in p-10 text-center font-medium text-ink-soft">
-          Couldn't load events. Is the API running?
-        </div>
+        <ErrorPanel title="Couldn't load events" error={error} onRetry={() => refetch()} />
       ) : events.length === 0 ? (
         <div className="card animate-rise-in bg-sun p-14 text-center">
           <div className="text-5xl" aria-hidden>

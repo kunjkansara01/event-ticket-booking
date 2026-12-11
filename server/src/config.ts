@@ -47,7 +47,19 @@ export function loadConfig(env: Env = process.env) {
         : env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/tickets",
     jwtSecret: jwtSecretFor(env, mode),
     jwtExpiresIn: "24h" as const,
-    port: Number(env.PORT ?? 3000)
+    port: Number(env.PORT ?? 3000),
+    /** Browser origins allowed by CORS (comma-separated CORS_ORIGINS). */
+    corsOrigins: (env.CORS_ORIGINS ?? "http://localhost:5173")
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean),
+    /** Failed requests allowed per IP per window on /api/auth (successes don't count). */
+    authRateLimit: {
+      windowMs: 15 * 60 * 1000,
+      limit: Number(env.AUTH_RATE_LIMIT ?? 20)
+    },
+    /** Express "trust proxy" setting (e.g. 1 behind one reverse proxy); unset = off. */
+    trustProxy: env.TRUST_PROXY
   };
 }
 

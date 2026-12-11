@@ -4,7 +4,9 @@ import { api, ApiError } from "../lib/api.js";
 import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
 import { EventCard } from "../components/EventCard.js";
 import { BookingModal } from "../components/BookingModal.js";
+import { Presence } from "../components/Presence.js";
 import { useToast } from "../components/Toasts.js";
+import { categoryAccent } from "../lib/categoryTheme.js";
 
 interface Filters {
   name: string;
@@ -37,14 +39,71 @@ function buildQuery(f: Filters): string {
 
 function SkeletonCard() {
   return (
-    <div className="card h-72 animate-pulse p-5">
-      <div className="h-5 w-24 rounded-full bg-white/10" />
-      <div className="mt-6 h-6 w-3/4 rounded bg-white/10" />
-      <div className="mt-3 h-4 w-1/2 rounded bg-white/5" />
-      <div className="mt-24 h-10 w-full rounded-xl bg-white/5" />
+    <div className="card relative h-72 overflow-hidden p-5" aria-hidden>
+      <div className="absolute inset-x-0 top-0 h-[3px] bg-white/[0.06]" />
+      <div className="flex justify-between">
+        <div className="skeleton h-5 w-24 rounded-full" />
+        <div className="skeleton h-4 w-14 rounded" />
+      </div>
+      <div className="skeleton mt-6 h-6 w-3/4 rounded-md" />
+      <div className="skeleton mt-3 h-4 w-1/2 rounded" />
+      <div className="skeleton mt-2 h-4 w-2/5 rounded" />
+      <div className="skeleton mt-10 h-1.5 w-full rounded-full" />
+      <div className="skeleton mt-5 h-10 w-full rounded-xl" />
     </div>
   );
 }
+
+/** Decorative floating tickets for the hero (large screens only). */
+function HeroTickets() {
+  const tickets = [
+    { category: "concert", seat: "Row F · Seat 12", pos: "right-0 top-0 rotate-[7deg]", delay: "0s" },
+    { category: "theatre", seat: "Stalls · B7", pos: "left-0 top-20 -rotate-[8deg]", delay: "-2.4s" },
+    { category: "sports", seat: "Block C · 214", pos: "right-10 top-40 rotate-[2deg]", delay: "-4.8s" }
+  ] as const;
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute right-8 top-1/2 hidden h-64 w-[22rem] -translate-y-1/2 lg:block"
+    >
+      {tickets.map((t) => (
+        <div
+          key={t.category}
+          className={`absolute animate-float ${t.pos}`}
+          style={{ animationDelay: t.delay }}
+        >
+          <div className="ticket-notch-x relative flex h-24 w-60 overflow-hidden rounded-2xl border border-white/10 bg-ink-800/90 shadow-2xl shadow-black/50 backdrop-blur-md [--notch:9px] [--stub-w:4rem]">
+            <span
+              className={`absolute inset-x-0 top-0 h-[3px] bg-linear-to-r ${categoryAccent[t.category]}`}
+            />
+            <div className="flex flex-1 flex-col justify-center px-4">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.25em] text-zinc-500">
+                Admit one
+              </span>
+              <span className="mt-1 font-display text-base font-bold capitalize text-white">
+                {t.category}
+              </span>
+              <span className="text-xs text-zinc-400">{t.seat}</span>
+            </div>
+            <div className="grid w-16 place-items-center border-l border-dashed border-white/15">
+              <span className="barcode-v h-14 w-7 opacity-50" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const chipClass = (active: boolean) =>
+  `inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium capitalize
+   transition-[color,background-color,border-color,box-shadow,scale] duration-200 active:scale-95
+   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-400 ${
+     active
+       ? "border-lime-400/60 bg-lime-400/15 text-lime-300 shadow-[0_0_20px_-6px_rgba(163,230,53,0.55)]"
+       : "border-white/10 text-zinc-400 hover:border-white/20 hover:bg-white/[0.04] hover:text-white"
+   }`;
 
 export function EventsPage() {
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -84,14 +143,34 @@ export function EventsPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
-      <div className="mb-8">
-        <h1 className="font-display text-4xl font-extrabold tracking-tight text-white">
-          What's <span className="text-lime-400">on</span>
-        </h1>
-        <p className="mt-2 text-zinc-400">
-          Concerts, conferences, sports and theatre — book your seat before it's gone.
-        </p>
-      </div>
+      <section className="relative isolate mb-8 overflow-hidden rounded-3xl border border-white/8 bg-ink-900/40 px-6 py-12 sm:px-10 sm:py-16">
+        {/* Animated backdrop: faint grid + slow-drifting colour glows (CSS only). */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <div className="hero-grid absolute inset-0" />
+          <div className="absolute -left-32 -top-48 size-[36rem] rounded-full bg-[radial-gradient(closest-side,rgba(163,230,53,0.2),transparent)] will-change-transform animate-drift-a" />
+          <div className="absolute -right-40 -top-32 size-[32rem] rounded-full bg-[radial-gradient(closest-side,rgba(139,92,246,0.26),transparent)] will-change-transform animate-drift-b" />
+          <div className="absolute -bottom-56 left-1/3 size-[30rem] rounded-full bg-[radial-gradient(closest-side,rgba(217,70,239,0.14),transparent)] will-change-transform animate-drift-c" />
+          <div className="absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-lime-400/30 to-transparent" />
+        </div>
+
+        <div className="max-w-xl">
+          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 backdrop-blur-sm">
+            <span className="relative flex size-2" aria-hidden>
+              <span className="absolute inset-0 rounded-full bg-lime-400 animate-ping-soft" />
+              <span className="relative size-2 rounded-full bg-lime-400" />
+            </span>
+            Live marketplace · seats moving fast
+          </p>
+          <h1 className="mt-5 font-display text-5xl font-extrabold leading-[0.95] tracking-tight text-white sm:text-7xl">
+            What's <span className="text-shine">on</span>
+          </h1>
+          <p className="mt-4 max-w-md text-base text-zinc-400 sm:text-lg">
+            Concerts, conferences, sports and theatre — book your seat before it's gone.
+          </p>
+        </div>
+
+        <HeroTickets />
+      </section>
 
       {/* Search + filters */}
       <div className="card mb-8 flex flex-col gap-4 p-4 lg:flex-row lg:items-end">
@@ -155,11 +234,8 @@ export function EventsPage() {
       {/* Category chips */}
       <div className="mb-8 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         <button
-          className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
-            filters.category === ""
-              ? "border-lime-400/60 bg-lime-400/15 text-lime-300"
-              : "border-white/10 text-zinc-400 hover:text-white"
-          }`}
+          className={chipClass(filters.category === "")}
+          aria-pressed={filters.category === ""}
           onClick={() => set({ category: "" })}
         >
           All
@@ -167,13 +243,14 @@ export function EventsPage() {
         {CATEGORIES.map((c) => (
           <button
             key={c}
-            className={`rounded-full border px-4 py-1.5 text-sm font-medium capitalize transition-colors ${
-              filters.category === c
-                ? "border-lime-400/60 bg-lime-400/15 text-lime-300"
-                : "border-white/10 text-zinc-400 hover:text-white"
-            }`}
+            className={chipClass(filters.category === c)}
+            aria-pressed={filters.category === c}
             onClick={() => set({ category: filters.category === c ? "" : c })}
           >
+            <span
+              aria-hidden
+              className={`size-2 rounded-full bg-linear-to-br ${categoryAccent[c]}`}
+            />
             {c}
           </button>
         ))}
@@ -181,17 +258,20 @@ export function EventsPage() {
 
       {/* Results */}
       {isLoading ? (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <span className="sr-only" role="status">
+            Loading events…
+          </span>
           {Array.from({ length: 6 }, (_, i) => (
             <SkeletonCard key={i} />
           ))}
         </div>
       ) : isError ? (
-        <div className="card p-10 text-center text-zinc-400">
+        <div className="card animate-rise-in p-10 text-center text-zinc-400">
           Couldn't load events. Is the API running?
         </div>
       ) : events.length === 0 ? (
-        <div className="card p-14 text-center">
+        <div className="card animate-rise-in p-14 text-center">
           <div className="text-4xl" aria-hidden>
             🎫
           </div>
@@ -203,21 +283,23 @@ export function EventsPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
             <EventCard key={event.id} event={event} onBook={setSelected} />
           ))}
         </div>
       )}
 
-      {selected && (
-        <BookingModal
-          event={selected}
-          busy={booking.isPending}
-          onClose={() => setSelected(null)}
-          onConfirm={(tickets) => booking.mutate({ eventId: selected.id, tickets })}
-        />
-      )}
+      <Presence>
+        {selected && (
+          <BookingModal
+            event={selected}
+            busy={booking.isPending}
+            onClose={() => setSelected(null)}
+            onConfirm={(tickets) => booking.mutate({ eventId: selected.id, tickets })}
+          />
+        )}
+      </Presence>
     </main>
   );
 }

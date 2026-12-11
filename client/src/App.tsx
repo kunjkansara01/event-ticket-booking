@@ -26,6 +26,48 @@ function Protected({ children, adminOnly = false }: { children: ReactNode; admin
   return <>{children}</>;
 }
 
+/**
+ * Keys the page wrapper on the path so each route change replays a short
+ * fade + rise. The animation only fills backwards, so no transform lingers
+ * on the wrapper afterwards (which would break `position: fixed` modals).
+ */
+function AnimatedRoutes() {
+  const location = useLocation();
+  return (
+    <div key={location.pathname} className="animate-page-in">
+      <Routes location={location}>
+        <Route path="/login" element={<AuthPage mode="login" />} />
+        <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route
+          path="/events"
+          element={
+            <Protected>
+              <EventsPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/bookings"
+          element={
+            <Protected>
+              <MyBookingsPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Protected adminOnly>
+              <AdminPage />
+            </Protected>
+          }
+        />
+        <Route path="*" element={<Navigate to="/events" replace />} />
+      </Routes>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -33,35 +75,7 @@ export default function App() {
         <ToastProvider>
           <BrowserRouter>
             <Navbar />
-            <Routes>
-              <Route path="/login" element={<AuthPage mode="login" />} />
-              <Route path="/register" element={<AuthPage mode="register" />} />
-              <Route
-                path="/events"
-                element={
-                  <Protected>
-                    <EventsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/bookings"
-                element={
-                  <Protected>
-                    <MyBookingsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <Protected adminOnly>
-                    <AdminPage />
-                  </Protected>
-                }
-              />
-              <Route path="*" element={<Navigate to="/events" replace />} />
-            </Routes>
+            <AnimatedRoutes />
           </BrowserRouter>
         </ToastProvider>
       </AuthProvider>

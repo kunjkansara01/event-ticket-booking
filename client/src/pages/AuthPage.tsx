@@ -97,7 +97,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           </p>
         )}
 
-        <button type="submit" disabled={busy} className="btn-primary w-full">
+        <button type="submit" disabled={busy} className="btn-cta w-full">
           {busy ? "Please wait…" : isLogin ? "Sign in" : "Create account"}
         </button>
       </form>

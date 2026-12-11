@@ -5,6 +5,7 @@ import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
 import { formatDateTime, formatPrice } from "../lib/format.js";
 import { CategoryBadge } from "../components/CategoryBadge.js";
 import { Modal } from "../components/Modal.js";
+import { Presence } from "../components/Presence.js";
 import { useToast } from "../components/Toasts.js";
 
 interface FormState {
@@ -204,7 +205,7 @@ function EventFormModal({
           <button type="button" className="btn-ghost flex-1" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary flex-1" disabled={save.isPending}>
+          <button type="submit" className="btn-cta flex-1" disabled={save.isPending}>
             {save.isPending ? "Saving…" : editing ? "Save changes" : "Create event"}
           </button>
         </div>
@@ -298,19 +299,27 @@ export function AdminPage() {
           </h1>
           <p className="mt-2 text-zinc-400">Create, update and manage upcoming events.</p>
         </div>
-        <button className="btn-primary" onClick={() => setFormFor("new")}>
+        <button className="btn-cta" onClick={() => setFormFor("new")}>
           + Add event
         </button>
       </div>
 
       {isLoading ? (
-        <div className="card h-64 animate-pulse" />
+        <div className="card space-y-3 p-5" aria-busy="true">
+          <span className="sr-only" role="status">
+            Loading events…
+          </span>
+          <div className="skeleton h-4 w-1/3 rounded" aria-hidden />
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="skeleton h-12 rounded-xl" aria-hidden />
+          ))}
+        </div>
       ) : events.length === 0 ? (
-        <div className="card p-14 text-center text-zinc-400">
+        <div className="card animate-rise-in p-14 text-center text-zinc-400">
           No upcoming events. Add your first one.
         </div>
       ) : (
-        <div className="card overflow-x-auto">
+        <div className="card animate-rise-in overflow-x-auto overflow-y-hidden">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-zinc-500">
@@ -322,9 +331,9 @@ export function AdminPage() {
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="stagger">
               {events.map((event) => (
-                <tr key={event.id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02]">
+                <tr key={event.id} className="border-b border-white/5 transition-colors duration-200 last:border-0 hover:bg-white/[0.03]">
                   <td className="px-5 py-4">
                     <div className="font-semibold text-white">{event.name}</div>
                     <div className="text-xs text-zinc-500">
@@ -363,30 +372,36 @@ export function AdminPage() {
         </div>
       )}
 
-      {formFor !== null && (
-        <EventFormModal initial={formFor === "new" ? null : formFor} onClose={() => setFormFor(null)} />
-      )}
-      {addSeatsFor && <AddSeatsModal event={addSeatsFor} onClose={() => setAddSeatsFor(null)} />}
-      {deleting && (
-        <Modal title="Delete this event?" onClose={() => setDeleting(null)}>
-          <p className="text-sm text-zinc-300">
-            <span className="font-semibold text-white">{deleting.name}</span> will be
-            permanently removed. Events with existing bookings cannot be deleted.
-          </p>
-          <div className="mt-5 flex gap-3">
-            <button className="btn-ghost flex-1" onClick={() => setDeleting(null)}>
-              Keep event
-            </button>
-            <button
-              className="btn-danger flex-1"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(deleting.id)}
-            >
-              {remove.isPending ? "Deleting…" : "Yes, delete"}
-            </button>
-          </div>
-        </Modal>
-      )}
+      <Presence>
+        {formFor !== null && (
+          <EventFormModal initial={formFor === "new" ? null : formFor} onClose={() => setFormFor(null)} />
+        )}
+      </Presence>
+      <Presence>
+        {addSeatsFor && <AddSeatsModal event={addSeatsFor} onClose={() => setAddSeatsFor(null)} />}
+      </Presence>
+      <Presence>
+        {deleting && (
+          <Modal title="Delete this event?" onClose={() => setDeleting(null)}>
+            <p className="text-sm text-zinc-300">
+              <span className="font-semibold text-white">{deleting.name}</span> will be
+              permanently removed. Events with existing bookings cannot be deleted.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button className="btn-ghost flex-1" onClick={() => setDeleting(null)}>
+                Keep event
+              </button>
+              <button
+                className="btn-danger flex-1"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(deleting.id)}
+              >
+                {remove.isPending ? "Deleting…" : "Yes, delete"}
+              </button>
+            </div>
+          </Modal>
+        )}
+      </Presence>
     </main>
   );
 }

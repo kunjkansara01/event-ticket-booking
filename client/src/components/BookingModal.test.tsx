@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BookingModal } from "./BookingModal.js";
@@ -53,5 +53,15 @@ describe("BookingModal", () => {
     await userEvent.click(screen.getByRole("button", { name: /increase/i }));
     await userEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
     expect(onConfirm).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("BookingModal total count-up", () => {
+  it("settles the visible (animated) total on the exact new value", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /increase/i }));
+    await userEvent.click(screen.getByRole("button", { name: /increase/i }));
+    const visible = screen.getByTestId("total-price").querySelector("[aria-hidden]");
+    await waitFor(() => expect(visible).toHaveTextContent("1,500"), { timeout: 2000 });
   });
 });

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import pg from "pg";
 import { ZodError } from "zod";
 
 /** Domain error carrying an HTTP status and a stable machine-readable code. */
@@ -43,6 +44,37 @@ export class ConflictError extends AppError {
   }
 }
 
+type ErrorReply = [status: number, code: string, message: string];
+
+/**
+ * Postgres errors that only a request can cause (a malformed value, a number out of range,
+ * a uniqueness or reference race), mapped to client errors. Anything else stays a 500.
+ */
+const PG_CLIENT_ERRORS: Record<string, ErrorReply> = {
+  "22P02": [400, "INVALID_INPUT", "A value has the wrong format"],
+  "22003": [400, "OUT_OF_RANGE", "A number is out of range"],
+  "23505": [409, "CONFLICT", "That conflicts with an existing record"],
+  "23503": [409, "REFERENCE_CONFLICT", "A related record is missing or still in use"]
+};
+
+/** express.json (body-parser) failures carry a `type`; map the ones a client causes. */
+const BODY_PARSER_ERRORS: Record<string, ErrorReply> = {
+  "entity.parse.failed": [400, "MALFORMED_JSON", "The request body is not valid JSON"],
+  "entity.too.large": [413, "PAYLOAD_TOO_LARGE", "The request body is too large"]
+};
+
+interface HttpLikeError {
+  status: number;
+  type?: string;
+}
+
+const isHttpLikeError = (err: unknown): err is HttpLikeError =>
+  typeof err === "object" && err !== null && typeof (err as HttpLikeError).status === "number";
+
+function sendError(res: Response, [status, code, message]: ErrorReply): void {
+  res.status(status).json({ error: { code, message } });
+}
+
 /** Central error → HTTP mapping. Keeps controllers free of status-code noise. */
 export function errorHandler(
   err: unknown,
@@ -56,7 +88,7 @@ export function errorHandler(
         code: "VALIDATION_ERROR",
         message: "Invalid request",
         details: err.issues.map((i) => ({
-          path: i.path.join("."),
+          path: i.path.map(String).join("."),
           message: i.message
         }))
       }
@@ -64,7 +96,16 @@ export function errorHandler(
     return;
   }
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    sendError(res, [err.status, err.code, err.message]);
+    return;
+  }
+  if (err instanceof pg.DatabaseError && err.code && PG_CLIENT_ERRORS[err.code]) {
+    sendError(res, PG_CLIENT_ERRORS[err.code]!);
+    return;
+  }
+  if (isHttpLikeError(err) && err.status >= 400 && err.status < 500) {
+    const known = err.type ? BODY_PARSER_ERRORS[err.type] : undefined;
+    sendError(res, known ?? [err.status, "BAD_REQUEST", "The request could not be processed"]);
     return;
   }
   console.error(err);

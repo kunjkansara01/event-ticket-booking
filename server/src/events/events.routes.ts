@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireAdmin } from "../auth/middleware.js";
+import { INT4_MAX, PRICE_MAX, validateIdParam } from "../validation.js";
 import { CATEGORIES } from "./events.repo.js";
 import { eventsService } from "./events.service.js";
 
@@ -15,8 +16,16 @@ const baseEventSchema = z.object({
   venue: z.string().trim().min(1, "Venue is required").max(200),
   category: z.enum(CATEGORIES),
   startsAt: isoDate,
-  price: z.number().nonnegative("Price cannot be negative"),
-  seatsAvailable: z.number().int("Seats must be a whole number").nonnegative()
+  price: z
+    .number()
+    .nonnegative("Price cannot be negative")
+    .max(PRICE_MAX, `Price cannot exceed ${PRICE_MAX}`)
+    .multipleOf(0.01, "Price can have at most two decimal places"),
+  seatsAvailable: z
+    .number()
+    .int("Seats must be a whole number")
+    .nonnegative()
+    .max(INT4_MAX, "Too many seats")
 });
 
 const searchSchema = z.object({
@@ -31,6 +40,7 @@ const searchSchema = z.object({
 
 export const eventsRouter = Router();
 eventsRouter.use(requireAuth);
+eventsRouter.param("id", validateIdParam);
 
 eventsRouter.post("/", requireAdmin, async (req, res, next) => {
   try {

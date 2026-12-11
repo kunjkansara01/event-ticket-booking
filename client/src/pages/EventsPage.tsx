@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence } from "motion/react";
 import { api, ApiError } from "../lib/api.js";
 import { CATEGORIES, type Category, type EventDto } from "../lib/types.js";
+import { formatDate } from "../lib/format.js";
 import { EventCard } from "../components/EventCard.js";
 import { BookingModal } from "../components/BookingModal.js";
-import { Presence } from "../components/Presence.js";
 import { useToast } from "../components/Toasts.js";
-import { categoryAccent } from "../lib/categoryTheme.js";
+import { categoryAccent, categoryInk } from "../lib/categoryTheme.js";
+import { RotatingText } from "../components/fx/RotatingText.js";
+import { Marquee } from "../components/fx/Marquee.js";
 
 interface Filters {
   name: string;
@@ -39,71 +42,83 @@ function buildQuery(f: Filters): string {
 
 function SkeletonCard() {
   return (
-    <div className="card relative h-72 overflow-hidden p-5" aria-hidden>
-      <div className="absolute inset-x-0 top-0 h-[3px] bg-white/[0.06]" />
+    <div className="card relative h-80 overflow-hidden p-5 pt-7" aria-hidden>
+      <div className="absolute inset-x-0 top-0 h-3 border-b-2 border-ink bg-ink/10" />
       <div className="flex justify-between">
-        <div className="skeleton h-5 w-24 rounded-full" />
+        <div className="skeleton h-6 w-24 rounded-full" />
         <div className="skeleton h-4 w-14 rounded" />
       </div>
-      <div className="skeleton mt-6 h-6 w-3/4 rounded-md" />
+      <div className="skeleton mt-6 h-7 w-3/4 rounded-md" />
       <div className="skeleton mt-3 h-4 w-1/2 rounded" />
       <div className="skeleton mt-2 h-4 w-2/5 rounded" />
-      <div className="skeleton mt-10 h-1.5 w-full rounded-full" />
-      <div className="skeleton mt-5 h-10 w-full rounded-xl" />
+      <div className="skeleton mt-10 h-3 w-full rounded-full" />
+      <div className="skeleton mt-5 h-11 w-full rounded-xl" />
     </div>
   );
 }
 
-/** Decorative floating tickets for the hero (large screens only). */
-function HeroTickets() {
-  const tickets = [
-    { category: "concert", seat: "Row F · Seat 12", pos: "right-0 top-0 rotate-[7deg]", delay: "0s" },
-    { category: "theatre", seat: "Stalls · B7", pos: "left-0 top-20 -rotate-[8deg]", delay: "-2.4s" },
-    { category: "sports", seat: "Block C · 214", pos: "right-10 top-40 rotate-[2deg]", delay: "-4.8s" }
-  ] as const;
+const HERO_WORDS = ["gig", "keynote", "match", "premiere"];
 
+/** Spinning starburst sticker (CSS only). */
+function Starburst({ className = "" }: { className?: string }) {
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute right-8 top-1/2 hidden h-64 w-[22rem] -translate-y-1/2 lg:block"
-    >
-      {tickets.map((t) => (
-        <div
-          key={t.category}
-          className={`absolute animate-float ${t.pos}`}
-          style={{ animationDelay: t.delay }}
-        >
-          <div className="ticket-notch-x relative flex h-24 w-60 overflow-hidden rounded-2xl border border-white/10 bg-ink-800/90 shadow-2xl shadow-black/50 backdrop-blur-md [--notch:9px] [--stub-w:4rem]">
-            <span
-              className={`absolute inset-x-0 top-0 h-[3px] bg-linear-to-r ${categoryAccent[t.category]}`}
-            />
-            <div className="flex flex-1 flex-col justify-center px-4">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.25em] text-zinc-500">
-                Admit one
-              </span>
-              <span className="mt-1 font-display text-base font-bold capitalize text-white">
-                {t.category}
-              </span>
-              <span className="text-xs text-zinc-400">{t.seat}</span>
-            </div>
-            <div className="grid w-16 place-items-center border-l border-dashed border-white/15">
-              <span className="barcode-v h-14 w-7 opacity-50" />
-            </div>
-          </div>
-        </div>
-      ))}
+    <div aria-hidden className={`pointer-events-none absolute grid place-items-center ${className}`}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full animate-spin-slow drop-shadow-[3px_3px_0_var(--color-ink)]">
+        <polygon
+          fill="var(--color-sun)"
+          stroke="var(--color-ink)"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+          points={Array.from({ length: 28 }, (_, i) => {
+            const r = i % 2 ? 40 : 49;
+            const a = (Math.PI * i) / 14;
+            return `${50 + r * Math.cos(a)},${50 + r * Math.sin(a)}`;
+          }).join(" ")}
+        />
+      </svg>
+      <span className="relative rotate-[-12deg] text-center font-display text-sm font-extrabold uppercase leading-none text-ink">
+        New
+        <br />
+        drops
+        <br />
+        weekly
+      </span>
     </div>
   );
 }
 
-const chipClass = (active: boolean) =>
-  `inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium capitalize
-   transition-[color,background-color,border-color,box-shadow,scale] duration-200 active:scale-95
-   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-400 ${
-     active
-       ? "border-lime-400/60 bg-lime-400/15 text-lime-300 shadow-[0_0_20px_-6px_rgba(163,230,53,0.55)]"
-       : "border-white/10 text-zinc-400 hover:border-white/20 hover:bg-white/[0.04] hover:text-white"
-   }`;
+function Hero() {
+  return (
+    <section className="relative isolate mb-6 overflow-hidden rounded-[2rem] border-2 border-ink bg-tangerine px-6 pb-12 pt-10 shadow-[8px_8px_0_0_var(--color-ink)] sm:px-10 sm:pb-16 sm:pt-14">
+      {/* Static halftone + colour blocks; the only moving parts are transform-driven. */}
+      <div aria-hidden className="halftone absolute inset-0 -z-10 opacity-60 [--dot:rgb(17_17_17/0.22)]" />
+      <div aria-hidden className="absolute -bottom-24 -right-16 -z-10 size-80 rounded-full border-2 border-ink bg-pink" />
+      <div aria-hidden className="absolute -bottom-10 right-44 -z-10 hidden size-40 rotate-12 rounded-3xl border-2 border-ink bg-ultra md:block" />
+      <Starburst className="right-6 top-6 size-28 sm:right-12 sm:top-10 sm:size-36" />
+
+      <div className="max-w-3xl">
+        <p className="sticker bg-white animate-wobble">● What's on · this season</p>
+        <h1 className="mt-6 font-display text-[clamp(2.75rem,8vw,6.5rem)] font-extrabold leading-[0.88] tracking-[-0.04em] text-ink [font-stretch:80%]">
+          <span className="sr-only">What's on: concerts, conferences, sports and theatre.</span>
+          <span aria-hidden className="block">Catch the</span>
+          <span aria-hidden className="mt-2 block">
+            <RotatingText
+              texts={HERO_WORDS}
+              effect="drop"
+              highlightClassName="rounded-2xl border-2 border-ink bg-ultra px-[0.18em] pb-[0.08em] text-white shadow-[6px_6px_0_0_var(--color-ink)] -rotate-2"
+            />
+          </span>
+        </h1>
+        <p className="mt-7 max-w-md text-base font-medium text-ink sm:text-lg">
+          Concerts, conferences, sports and theatre — book your seat before it's gone.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+const chipStyle = (active: boolean, ink?: string) =>
+  ({ "--btn-bg": active ? (ink ?? "var(--color-sun)") : "#fff" }) as CSSProperties;
 
 export function EventsPage() {
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -141,39 +156,32 @@ export function EventsPage() {
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const events = data?.events ?? [];
 
+  // Ticker copy comes from the events already loaded above; no extra request.
+  const tickerItems =
+    events.length > 0
+      ? events.slice(0, 12).map((e) => (
+          <span key={e.id} className="font-display text-lg font-extrabold uppercase tracking-tight">
+            {e.name} <span className="font-body text-sm font-semibold normal-case text-paper/70">· {formatDate(e.startsAt)}</span>
+          </span>
+        ))
+      : ["Live music", "Big ideas", "Match days", "Opening nights"].map((t) => (
+          <span key={t} className="font-display text-lg font-extrabold uppercase tracking-tight">
+            {t}
+          </span>
+        ));
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
-      <section className="relative isolate mb-8 overflow-hidden rounded-3xl border border-white/8 bg-ink-900/40 px-6 py-12 sm:px-10 sm:py-16">
-        {/* Animated backdrop: faint grid + slow-drifting colour glows (CSS only). */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-          <div className="hero-grid absolute inset-0" />
-          <div className="absolute -left-32 -top-48 size-[36rem] rounded-full bg-[radial-gradient(closest-side,rgba(163,230,53,0.2),transparent)] will-change-transform animate-drift-a" />
-          <div className="absolute -right-40 -top-32 size-[32rem] rounded-full bg-[radial-gradient(closest-side,rgba(139,92,246,0.26),transparent)] will-change-transform animate-drift-b" />
-          <div className="absolute -bottom-56 left-1/3 size-[30rem] rounded-full bg-[radial-gradient(closest-side,rgba(217,70,239,0.14),transparent)] will-change-transform animate-drift-c" />
-          <div className="absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-lime-400/30 to-transparent" />
-        </div>
+    <main className="mx-auto max-w-6xl px-4 pb-16 pt-6">
+      <Hero />
 
-        <div className="max-w-xl">
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 backdrop-blur-sm">
-            <span className="relative flex size-2" aria-hidden>
-              <span className="absolute inset-0 rounded-full bg-lime-400 animate-ping-soft" />
-              <span className="relative size-2 rounded-full bg-lime-400" />
-            </span>
-            Live marketplace · seats moving fast
-          </p>
-          <h1 className="mt-5 font-display text-5xl font-extrabold leading-[0.95] tracking-tight text-white sm:text-7xl">
-            What's <span className="text-shine">on</span>
-          </h1>
-          <p className="mt-4 max-w-md text-base text-zinc-400 sm:text-lg">
-            Concerts, conferences, sports and theatre — book your seat before it's gone.
-          </p>
-        </div>
-
-        <HeroTickets />
-      </section>
+      <Marquee
+        label="Upcoming events"
+        items={tickerItems}
+        className="-mx-1 mb-8 -rotate-1 rounded-xl border-2 border-ink bg-ink py-3 text-paper shadow-[4px_4px_0_0_var(--color-ultra)]"
+      />
 
       {/* Search + filters */}
-      <div className="card mb-8 flex flex-col gap-4 p-4 lg:flex-row lg:items-end">
+      <div className="card mb-6 flex flex-col gap-4 p-4 lg:flex-row lg:items-end">
         <div className="flex-1">
           <label htmlFor="search" className="label">
             Search
@@ -232,9 +240,10 @@ export function EventsPage() {
       </div>
 
       {/* Category chips */}
-      <div className="mb-8 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+      <div className="mb-8 flex flex-wrap gap-3" role="group" aria-label="Filter by category">
         <button
-          className={chipClass(filters.category === "")}
+          className="chip"
+          style={chipStyle(filters.category === "")}
           aria-pressed={filters.category === ""}
           onClick={() => set({ category: "" })}
         >
@@ -243,13 +252,14 @@ export function EventsPage() {
         {CATEGORIES.map((c) => (
           <button
             key={c}
-            className={chipClass(filters.category === c)}
+            className={`chip ${filters.category === c && (c === "conference" || c === "theatre") ? "text-white" : ""}`}
+            style={chipStyle(filters.category === c, c === "conference" ? "var(--color-ultra)" : categoryInk[c])}
             aria-pressed={filters.category === c}
             onClick={() => set({ category: filters.category === c ? "" : c })}
           >
             <span
               aria-hidden
-              className={`size-2 rounded-full bg-linear-to-br ${categoryAccent[c]}`}
+              className={`size-3 rounded-full border-2 border-ink bg-linear-to-br ${categoryAccent[c]}`}
             />
             {c}
           </button>
@@ -258,7 +268,7 @@ export function EventsPage() {
 
       {/* Results */}
       {isLoading ? (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
           <span className="sr-only" role="status">
             Loading events…
           </span>
@@ -267,39 +277,38 @@ export function EventsPage() {
           ))}
         </div>
       ) : isError ? (
-        <div className="card animate-rise-in p-10 text-center text-zinc-400">
+        <div className="card animate-rise-in p-10 text-center font-medium text-ink-soft">
           Couldn't load events. Is the API running?
         </div>
       ) : events.length === 0 ? (
-        <div className="card animate-rise-in p-14 text-center">
-          <div className="text-4xl" aria-hidden>
+        <div className="card animate-rise-in bg-sun p-14 text-center">
+          <div className="text-5xl" aria-hidden>
             🎫
           </div>
-          <h2 className="mt-4 font-display text-lg font-bold text-white">
-            No events match
-          </h2>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h2 className="mt-4 font-display text-2xl font-extrabold text-ink">No events match</h2>
+          <p className="mt-1 text-sm font-medium text-ink-soft">
             Try clearing a filter or two — new events are added all the time.
           </p>
         </div>
       ) : (
-        <div className="stagger grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
             <EventCard key={event.id} event={event} onBook={setSelected} />
           ))}
         </div>
       )}
 
-      <Presence>
+      <AnimatePresence>
         {selected && (
           <BookingModal
+            key={selected.id}
             event={selected}
             busy={booking.isPending}
             onClose={() => setSelected(null)}
             onConfirm={(tickets) => booking.mutate({ eventId: selected.id, tickets })}
           />
         )}
-      </Presence>
+      </AnimatePresence>
     </main>
   );
 }

@@ -24,30 +24,25 @@ export interface MyBooking extends BookingDto {
 export const bookingsService = {
   /**
    * Book tickets inside one transaction:
-   *   1. load the event (price, start time),
-   *   2. atomically decrement seats only if enough remain,
-   *   3. write the booking with the price captured at booking time.
-   * If any step fails the whole transaction rolls back — seats are never
-   * lost and bookings are never recorded without their seats.
+   *   1. atomically claim the seats, only if the event has not started and enough remain,
+   *   2. write the booking with the price captured at booking time (total computed in SQL).
+   * Postgres answers "has it started?" with its own clock, the same one the listings use.
+   * If the claim fails, a second read says why. Any failure rolls the whole transaction back:
+   * seats are never lost and bookings are never recorded without their seats.
    */
   async book(userId: string, eventId: string, tickets: number): Promise<BookingDto> {
     return withTransaction(async (client) => {
-      const event = await eventsRepo.findById(eventId, client);
-      if (!event) throw new NotFoundError("Event not found");
-      if (event.starts_at.getTime() <= Date.now()) throw eventStarted();
-
-      const claimed = await bookingsRepo.claimSeats(client, eventId, tickets);
-      if (!claimed) {
+      if (!(await bookingsRepo.claimSeats(client, eventId, tickets))) {
+        const state = await eventsRepo.seatState(client, eventId);
+        if (!state) throw new NotFoundError("Event not found");
+        if (state.started) throw eventStarted();
         throw new AppError(
           400,
           "INSUFFICIENT_SEATS",
-          `Only ${event.seats_available} seat(s) available`
+          `Only ${state.seatsAvailable} seat(s) available`
         );
       }
-
-      const totalPrice = Number(event.price) * tickets;
-      const row = await bookingsRepo.insert(client, userId, eventId, tickets, totalPrice);
-      return toBookingDto(row);
+      return toBookingDto(await bookingsRepo.insert(client, userId, eventId, tickets));
     });
   },
 
@@ -66,8 +61,8 @@ export const bookingsService = {
         throw new AppError(400, "ALREADY_CANCELLED", "This booking is already cancelled");
       }
 
-      const event = await eventsRepo.findById(booking.event_id, client);
-      if (event && event.starts_at.getTime() <= Date.now()) throw eventStarted();
+      const state = await eventsRepo.seatState(client, booking.event_id);
+      if (state?.started) throw eventStarted();
 
       await bookingsRepo.releaseSeats(client, booking.event_id, booking.tickets);
       const cancelled = await bookingsRepo.markCancelled(client, bookingId);

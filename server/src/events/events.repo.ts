@@ -86,6 +86,19 @@ export const eventsRepo = {
     return rows[0] ?? null;
   },
 
+  /** Whether the event has started, by the database's clock (null: no such event). */
+  async seatState(
+    client: pg.PoolClient,
+    id: string
+  ): Promise<{ started: boolean; seatsAvailable: number } | null> {
+    const { rows } = await client.query<{ started: boolean; seats_available: number }>(
+      "SELECT starts_at <= now() AS started, seats_available FROM events WHERE id = $1",
+      [id]
+    );
+    const row = rows[0];
+    return row ? { started: row.started, seatsAvailable: row.seats_available } : null;
+  },
+
   async findByCode(eventCode: string): Promise<EventRow | null> {
     const { rows } = await pool.query<EventRow>(
       `SELECT ${COLUMNS} FROM events WHERE event_code = $1`,

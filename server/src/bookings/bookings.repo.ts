@@ -47,10 +47,9 @@ const COLUMNS =
 
 export const bookingsRepo = {
   /**
-   * Atomically claim seats: decrements only when enough seats remain.
-   * Returns false when the event is sold out below the requested count —
-   * this single conditional UPDATE is what makes overselling impossible,
-   * even under concurrent requests.
+   * Atomically claim seats: decrements only while the event has not started (by the
+   * database's clock) and enough seats remain. Returns false otherwise. This single
+   * conditional UPDATE is what makes overselling impossible, even under concurrent requests.
    */
   async claimSeats(
     client: pg.PoolClient,
@@ -60,7 +59,7 @@ export const bookingsRepo = {
     const { rowCount } = await client.query(
       `UPDATE events
          SET seats_available = seats_available - $2
-       WHERE id = $1 AND seats_available >= $2`,
+       WHERE id = $1 AND starts_at > now() AND seats_available >= $2`,
       [eventId, tickets]
     );
     return (rowCount ?? 0) > 0;
@@ -77,18 +76,22 @@ export const bookingsRepo = {
     );
   },
 
+  /**
+   * Record a booking at the event's current price. The total is computed in SQL, in NUMERIC,
+   * so money never passes through a float. Call after claimSeats: its UPDATE locks the event
+   * row, so the price cannot change between the claim and this insert.
+   */
   async insert(
     client: pg.PoolClient,
     userId: string,
     eventId: string,
-    tickets: number,
-    totalPrice: number
+    tickets: number
   ): Promise<BookingRow> {
     const { rows } = await client.query<BookingRow>(
       `INSERT INTO bookings (user_id, event_id, tickets, total_price)
-       VALUES ($1, $2, $3, $4)
+       SELECT $1, id, $3::integer, price * $3::integer FROM events WHERE id = $2
        RETURNING ${COLUMNS}`,
-      [userId, eventId, tickets, totalPrice]
+      [userId, eventId, tickets]
     );
     return rows[0]!;
   },

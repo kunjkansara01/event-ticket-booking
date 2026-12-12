@@ -3,7 +3,7 @@ import type { User } from "./types.js";
 export type Access = "public" | "user" | "admin";
 
 /** Who may see each route. Anything not listed is unknown and goes to /events. */
-export const ROUTE_ACCESS: Record<string, Access> = {
+const ROUTE_ACCESS: Record<string, Access> = {
   "/login": "public",
   "/register": "public",
   "/events": "user",
@@ -19,7 +19,7 @@ export interface Redirect {
   state?: { from: string };
 }
 
-/** Where the current URL must send the visitor, or null to stay. Pure, so it can be tested. */
+/** Where the current URL must send the visitor, or null to stay. Pure: no hooks, no side effects. */
 export function redirectFor(pathname: string, user: User | null, loading: boolean): Redirect | null {
   const access = ROUTE_ACCESS[pathname];
   if (!access) return { to: "/events" };

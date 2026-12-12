@@ -6,11 +6,6 @@ export const hasStarted = (event: Pick<EventDto, "startsAt">, now = new Date()) 
 export const isSoldOut = (event: Pick<EventDto, "seatsAvailable">) =>
   event.seatsAvailable <= 0;
 
-export const canBook = (
-  event: Pick<EventDto, "startsAt" | "seatsAvailable">,
-  now = new Date()
-) => !hasStarted(event, now) && !isSoldOut(event);
-
-/** Price of `tickets` tickets, kept in cents-free rupee math. */
+/** Price of `tickets` tickets, rounded to whole paise (2 decimal places). */
 export const totalPrice = (price: number, tickets: number) =>
   Math.round(price * tickets * 100) / 100;

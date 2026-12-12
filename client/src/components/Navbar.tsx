@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext.js";
 /*
  * Active indicator: a single pill shared between links via motion's `layoutId`, the pattern
  * behind 21st.dev's "Tubelight Navbar" (@ayushmxxn), restyled as a poster sticker.
- * Scroll awareness: an IntersectionObserver watches a 1px sentinel at the top of the page,
+ * Scroll awareness: an IntersectionObserver watches a thin sentinel at the top of the page,
  * so there is no scroll listener at all. When the sentinel leaves the viewport, the bar's
  * backdrop fades and scales in, and the row eases smaller, all with transform/opacity.
  * Phones (below md): the links, account and Log out fold into a Menu panel, so the bar

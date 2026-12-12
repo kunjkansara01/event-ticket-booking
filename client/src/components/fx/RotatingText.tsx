@@ -95,7 +95,7 @@ export function RotatingText({
               exit={{ ...preset.exit, transition: { duration: 0.18, delay: i * staggerDuration * 0.5 } }}
               transition={{ ...preset.transition, delay: i * staggerDuration }}
             >
-              {char === " " ? " " : char}
+              {char === " " ? "\u00a0" : char}
             </m.span>
           ))}
         </m.span>

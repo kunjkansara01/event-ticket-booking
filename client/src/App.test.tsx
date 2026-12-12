@@ -84,7 +84,7 @@ describe("route guard", () => {
     render(<App />);
     await waitFor(() => expect(window.location.pathname).toBe("/login"));
     expect(localStorage.getItem("token")).toBeNull();
-    // ...and after signing back in it returns to the page it was on.
+    // ...and the sign-in form is shown.
     expect(await screen.findByRole("button", { name: /sign in/i })).toBeInTheDocument();
   });
 

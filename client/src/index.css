@@ -220,7 +220,7 @@ body {
   @apply btn;
   --btn-bg: var(--color-tangerine);
 }
-/* Kept for the main call to action on each page; same look, bigger slab. */
+/* The main call to action on each page: same look as .btn, bigger slab. */
 @utility btn-cta {
   @apply btn;
   --btn-bg: var(--color-tangerine);
@@ -324,7 +324,7 @@ body {
 /* ------------------------------------------------------------------ */
 /* Reduced motion: keep state changes, drop the movement. motion       */
 /* animations follow MotionConfig reducedMotion="user"; JS-driven bits */
-/* check src/lib/motion.ts.                                            */
+/* check src/lib/motion.ts or motion's useReducedMotion.              */
 /* ------------------------------------------------------------------ */
 
 @media (prefers-reduced-motion: reduce) {

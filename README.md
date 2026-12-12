@@ -2,7 +2,7 @@
 
 A full-stack event ticket booking platform built test-first for the Incubyte TDD kata.
 Users browse and search upcoming events, book and cancel tickets; admins manage the event
-catalogue and seat inventory. **156 automated tests** (130 API integration + 26 UI),
+catalogue and seat inventory. **165 automated tests** (135 API integration + 30 UI),
 ~96% backend statement coverage, and a commit history that narrates the red–green–refactor
 journey.
 
@@ -91,9 +91,9 @@ npm run dev                 # SPA on http://localhost:5173 (proxies /api to :300
 ### Running the tests
 
 ```bash
-cd server && npm test            # type-check + 130 API integration tests (needs tickets_test DB)
+cd server && npm test            # type-check + 135 API integration tests (needs tickets_test DB)
 cd server && npm run test:coverage
-cd client && npm test            # 26 component and page tests
+cd client && npm test            # 30 component and page tests
 ```
 
 The committed results are in [docs/test-report.md](docs/test-report.md).
@@ -171,7 +171,7 @@ learned, and how you validated its output. Interviewers will ask about this sect
 │   │   ├── bookings/  transactional booking & cancellation
 │   │   ├── db/        pool, plain-SQL migrations, seed
 │   │   └── errors.ts  typed domain errors → HTTP mapping
-│   └── tests/         130 integration specs (incl. concurrency and races)
+│   └── tests/         135 integration specs (incl. concurrency and races)
 ├── client/            React SPA (Vite + Tailwind v4 + TanStack Query)
 ├── docs/              screenshots, test report
 ├── prompts/           full AI chat history (assessment requirement)

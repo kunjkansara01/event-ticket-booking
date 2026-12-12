@@ -7,6 +7,7 @@ const inr = new Intl.NumberFormat("en-IN", {
 
 export const formatPrice = (value: number) => inr.format(value);
 
+/** Date and time in the viewer's timezone, named (e.g. "IST"), so a time is never ambiguous. */
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", {
     weekday: "short",
@@ -14,7 +15,8 @@ export const formatDateTime = (iso: string) =>
     month: "short",
     year: "numeric",
     hour: "numeric",
-    minute: "2-digit"
+    minute: "2-digit",
+    timeZoneName: "short"
   });
 
 export const formatDate = (iso: string) =>

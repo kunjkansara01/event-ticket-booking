@@ -104,10 +104,10 @@ outside the page-transition tree, decides every redirect (signed out → `/login
 
 | Layer | Tool | What it proves |
 |---|---|---|
-| API integration (124 tests) | Vitest + Supertest + real Postgres | Every endpoint, every business rule, every error code — against real constraints and transactions; bad input never yields a 500 |
+| API integration (130 tests) | Vitest + Supertest + real Postgres | Every endpoint, every business rule, every error code — against real constraints and transactions; bad input never yields a 500 |
 | Concurrency | 20 parallel bookings vs 10 seats; 8 parallel cancels; unique-key races | The oversell guard, the cancel lock and the 409 mapping hold under real overlap. Tests hold a lock and wait for the requests to queue on it, so the race happens every run |
 | Clock | API clock skewed 2 h from the database | "Has it started?" is decided by Postgres alone |
-| UI (25 tests) | Vitest + React Testing Library | Booking states, stepper and live total, modal focus trap, route guard, mobile menu, admin console, error states and session expiry |
+| UI (26 tests) | Vitest + React Testing Library | Booking states, stepper and live total, modal focus trap, route guard, mobile menu, admin console, error states and session expiry |
 | CI | GitHub Actions + Postgres service | The suite is reproducible, not works-on-my-machine |
 
 Integration tests run against a real database rather than mocks because the database behaviour

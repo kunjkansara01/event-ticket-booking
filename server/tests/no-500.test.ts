@@ -73,6 +73,17 @@ const cases: Case[] = [
     request(app).get("/api/events/search?dateFrom=garbage&dateTo=2030-01-01").set("Authorization", asAdmin())],
   ["search with a non-numeric priceMin next to a priceMax", () =>
     request(app).get("/api/events/search?priceMin=abc&priceMax=10").set("Authorization", asAdmin())],
+  // Postgres text can't hold a NUL byte; it rejects one with 22021 before any row is touched.
+  ["search with a NUL byte in name", () =>
+    request(app).get("/api/events/search?name=Hamlet%00").set("Authorization", asUser())],
+  ["search with a NUL byte in venue", () =>
+    request(app).get("/api/events/search?venue=%00").set("Authorization", asUser())],
+  ["registering with a NUL byte in the name", () =>
+    request(app).post("/api/auth/register").send({ name: "Nul\u0000l", email: "nul@example.com", password: "password-123" })],
+  ["creating an event with a NUL byte in the name", () =>
+    request(app).post("/api/events").set("Authorization", asAdmin()).send(eventPayload({ name: "Gig\u0000" }))],
+  ["updating an event with a NUL byte in the venue", () =>
+    request(app).put(`/api/events/${eventId}`).set("Authorization", asAdmin()).send({ venue: "Hall\u0000" })],
   ["booking with the token of a deleted user", async () => {
     const ghost = await createUser();
     await pool.query("DELETE FROM users WHERE id = $1", [ghost.user.id]);

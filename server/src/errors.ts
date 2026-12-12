@@ -56,11 +56,14 @@ export function isUniqueViolation(err: unknown, constraint?: string): boolean {
 }
 
 /**
- * Postgres errors that only a request can cause (a malformed value, a number out of range,
- * a uniqueness or reference race), mapped to client errors. Anything else stays a 500.
+ * Postgres errors that only a request can cause (a malformed value, a character text can't
+ * hold, a number out of range, a uniqueness or reference race), mapped to client errors.
+ * Anything else stays a 500.
  */
 const PG_CLIENT_ERRORS: Record<string, ErrorReply> = {
   "22P02": [400, "INVALID_INPUT", "A value has the wrong format"],
+  // character_not_in_repertoire: raised for a NUL byte (\u0000) in any text value.
+  "22021": [400, "INVALID_CHARACTER", "A text value contains a character that isn't allowed"],
   "22003": [400, "OUT_OF_RANGE", "A number is out of range"],
   "23505": [409, "CONFLICT", "That conflicts with an existing record"],
   "23503": [409, "REFERENCE_CONFLICT", "A related record is missing or still in use"]

@@ -14,13 +14,23 @@ import { ErrorPanel } from "../components/ErrorPanel.js";
 
 interface Filters {
   name: string;
+  venue: string;
   category: Category | "";
+  priceMin: string;
   priceMax: string;
   dateFrom: string;
   dateTo: string;
 }
 
-const emptyFilters: Filters = { name: "", category: "", priceMax: "", dateFrom: "", dateTo: "" };
+const emptyFilters: Filters = {
+  name: "",
+  venue: "",
+  category: "",
+  priceMin: "",
+  priceMax: "",
+  dateFrom: "",
+  dateTo: ""
+};
 
 function useDebounced<T>(value: T, ms = 350): T {
   const [debounced, setDebounced] = useState(value);
@@ -34,7 +44,9 @@ function useDebounced<T>(value: T, ms = 350): T {
 function buildQuery(f: Filters): string {
   const params = new URLSearchParams();
   if (f.name.trim()) params.set("name", f.name.trim());
+  if (f.venue.trim()) params.set("venue", f.venue.trim());
   if (f.category) params.set("category", f.category);
+  if (f.priceMin) params.set("priceMin", f.priceMin);
   if (f.priceMax) params.set("priceMax", f.priceMax);
   if (f.dateFrom) params.set("dateFrom", new Date(f.dateFrom).toISOString());
   if (f.dateTo) params.set("dateTo", new Date(`${f.dateTo}T23:59:59`).toISOString());
@@ -127,8 +139,10 @@ export function EventsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
+  // Free-text fields wait for a pause in typing; the rest apply at once.
   const debouncedName = useDebounced(filters.name);
-  const queryString = buildQuery({ ...filters, name: debouncedName });
+  const debouncedVenue = useDebounced(filters.venue);
+  const queryString = buildQuery({ ...filters, name: debouncedName, venue: debouncedVenue });
   const hasFilters = queryString.length > 0;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -181,21 +195,33 @@ export function EventsPage() {
         className="-mx-1 mb-8 -rotate-1 rounded-xl border-2 border-ink bg-ink py-3 text-paper shadow-[4px_4px_0_0_var(--color-ultra)]"
       />
 
-      {/* Search + filters */}
-      <div className="card mb-6 flex flex-col gap-4 p-4 lg:flex-row lg:items-end">
-        <div className="flex-1">
+      {/* Search + filters: stacked on phones, paired on tablets, one row on desktop. */}
+      <div className="card mb-6 grid grid-cols-2 items-end gap-4 p-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto_6.5rem_6.5rem_auto]">
+        <div className="col-span-2 sm:col-span-1 lg:col-span-1">
           <label htmlFor="search" className="label">
             Search
           </label>
           <input
             id="search"
             className="input"
-            placeholder="Search by event or venue…"
+            placeholder="Event name…"
             value={filters.name}
             onChange={(e) => set({ name: e.target.value })}
           />
         </div>
-        <div>
+        <div className="col-span-2 sm:col-span-1 lg:col-span-1">
+          <label htmlFor="venue" className="label">
+            Venue
+          </label>
+          <input
+            id="venue"
+            className="input"
+            placeholder="Any venue"
+            value={filters.venue}
+            onChange={(e) => set({ venue: e.target.value })}
+          />
+        </div>
+        <div className="min-w-0">
           <label htmlFor="from" className="label">
             From
           </label>
@@ -207,7 +233,7 @@ export function EventsPage() {
             onChange={(e) => set({ dateFrom: e.target.value })}
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label htmlFor="to" className="label">
             To
           </label>
@@ -219,7 +245,21 @@ export function EventsPage() {
             onChange={(e) => set({ dateTo: e.target.value })}
           />
         </div>
-        <div>
+        <div className="min-w-0">
+          <label htmlFor="priceMin" className="label">
+            Min price (₹)
+          </label>
+          <input
+            id="priceMin"
+            type="number"
+            min="0"
+            className="input"
+            placeholder="0"
+            value={filters.priceMin}
+            onChange={(e) => set({ priceMin: e.target.value })}
+          />
+        </div>
+        <div className="min-w-0">
           <label htmlFor="priceMax" className="label">
             Max price (₹)
           </label>
@@ -227,14 +267,14 @@ export function EventsPage() {
             id="priceMax"
             type="number"
             min="0"
-            className="input w-32"
+            className="input"
             placeholder="Any"
             value={filters.priceMax}
             onChange={(e) => set({ priceMax: e.target.value })}
           />
         </div>
         {hasFilters && (
-          <button className="btn-ghost" onClick={() => setFilters(emptyFilters)}>
+          <button className="btn-ghost col-span-2 lg:col-span-1" onClick={() => setFilters(emptyFilters)}>
             Clear
           </button>
         )}

@@ -48,8 +48,8 @@ const COLUMNS =
 export const bookingsRepo = {
   /**
    * Record a booking at the event's current price. The total is computed in SQL, in NUMERIC,
-   * so money never passes through a float. Call after eventsRepo.claimSeats: its UPDATE locks the event
-   * row, so the price cannot change between the claim and this insert.
+   * so money never passes through a float. Call after eventsRepo.claimSeats: its UPDATE locks
+   * the event row, so the price cannot change between the claim and this insert.
    */
   async insert(
     client: pg.PoolClient,

@@ -179,7 +179,6 @@ export const eventsRepo = {
     return rows[0] ?? null;
   },
 
-  /** Increment seats; returns the updated row or null when the event is unknown. */
   /**
    * Atomically claim seats: decrements only while the event has not started (by the
    * database's clock) and enough seats remain. Returns false otherwise. This single
@@ -211,6 +210,7 @@ export const eventsRepo = {
     );
   },
 
+  /** Increment seats (admin); returns the updated row or null when the event is unknown. */
   async addSeats(id: string, seats: number): Promise<EventRow | null> {
     const { rows } = await pool.query<EventRow>(
       `UPDATE events SET seats_available = seats_available + $2

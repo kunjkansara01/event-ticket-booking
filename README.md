@@ -2,8 +2,8 @@
 
 A full-stack event ticket booking platform built test-first for the Incubyte TDD kata.
 Users browse and search upcoming events, book and cancel tickets; admins manage the event
-catalogue and seat inventory. **70 automated tests** (62 API integration + 8 UI component),
-~95% backend statement coverage, and a commit history that narrates the red–green–refactor
+catalogue and seat inventory. **149 automated tests** (124 API integration + 25 UI),
+~96% backend statement coverage, and a commit history that narrates the red–green–refactor
 journey.
 
 | | |
@@ -43,7 +43,7 @@ Prerequisites: **Node 20+** and **Docker** (or any PostgreSQL 16 you point `DATA
 
 ```bash
 docker compose up -d        # PostgreSQL 16 on localhost:5432 (postgres/postgres, db: tickets)
-docker exec -it $(docker ps -qf name=db) psql -U postgres -c "CREATE DATABASE tickets_test;"
+docker compose exec db psql -U postgres -c "CREATE DATABASE tickets_test;"
 ```
 
 The second command creates the test database (only needed to run the test suite).
@@ -58,6 +58,21 @@ npm run seed                # migrates + seeds demo users and events (idempotent
 npm run dev                 # API on http://localhost:3000
 ```
 
+For a production build: `npm run build && npm start` (serves `dist/`, migrations included).
+
+#### Environment variables
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_URL` / `TEST_DATABASE_URL` | see `.env.example` | App and test databases |
+| `JWT_SECRET` | dev-only fallback | **Required** outside development/test: at least 32 characters and not the `.env.example` placeholder, or the server refuses to start |
+| `NODE_ENV` | unset = development | `test` and `development` allow the dev secret; anything else is treated as production |
+| `PORT` | `3000` | |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowlist of browser origins |
+| `AUTH_RATE_LIMIT` | `20` | Failed `/api/auth` attempts per IP per 15 minutes |
+| `TRUST_PROXY` | unset | Set (e.g. `1`) behind a reverse proxy so rate limiting sees client IPs |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | unset | Required for `npm run seed` in production (12+ characters); there it creates only this admin, never the demo accounts |
+
 ### 3. Frontend
 
 ```bash
@@ -66,7 +81,7 @@ npm install
 npm run dev                 # SPA on http://localhost:5173 (proxies /api to :3000)
 ```
 
-### Demo accounts (created by the seed)
+### Demo accounts (created by the seed, development only)
 
 | Role | Email | Password |
 |---|---|---|
@@ -76,9 +91,9 @@ npm run dev                 # SPA on http://localhost:5173 (proxies /api to :300
 ### Running the tests
 
 ```bash
-cd server && npm test            # 62 API integration tests (needs tickets_test DB)
+cd server && npm test            # type-check + 124 API integration tests (needs tickets_test DB)
 cd server && npm run test:coverage
-cd client && npm test            # 8 component tests
+cd client && npm test            # 25 component and page tests
 ```
 
 The committed results are in [docs/test-report.md](docs/test-report.md).
@@ -92,11 +107,11 @@ The committed results are in [docs/test-report.md](docs/test-report.md).
 | POST | `/api/auth/register` | — | Create account (role: user) |
 | POST | `/api/auth/login` | — | Log in, returns JWT |
 | GET | `/api/auth/me` | 🔒 | Current user |
-| GET | `/api/events` | 🔒 | Upcoming events, soonest first |
-| GET | `/api/events/search` | 🔒 | Filter by `name`, `venue`, `category`, `dateFrom`, `dateTo`, `priceMin`, `priceMax` |
-| POST | `/api/events` | 🔒 admin | Create event (unique `eventCode`) |
-| PUT | `/api/events/:id` | 🔒 admin | Update event |
-| DELETE | `/api/events/:id` | 🔒 admin | Delete event (refused if it has bookings) |
+| GET | `/api/events` | 🔒 | Upcoming events, soonest first; admins may add `?includePast=true` |
+| GET | `/api/events/search` | 🔒 | Filter by `name`, `venue`, `category`, `dateFrom`, `dateTo`, `priceMin`, `priceMax`; `limit` 1–100 (default 100) |
+| POST | `/api/events` | 🔒 admin | Create event (unique `eventCode`, start time in the future) |
+| PUT | `/api/events/:id` | 🔒 admin | Update event details (not seats: use add-seats) |
+| DELETE | `/api/events/:id` | 🔒 admin | Delete event (refused while it has confirmed bookings) |
 | POST | `/api/events/:id/book` | 🔒 | Book `{ "tickets": n }` — atomic seat claim |
 | POST | `/api/events/:id/add-seats` | 🔒 admin | Add `{ "seats": n }` |
 | GET | `/api/bookings/me` | 🔒 | My bookings with event details |
@@ -105,7 +120,15 @@ The committed results are in [docs/test-report.md](docs/test-report.md).
 Business rules enforced (and tested): unique event codes; whole-number ticket counts
 `1 ≤ n ≤ seats available`; no booking or cancelling once an event has started; price captured
 at booking time; owner-only, once-only cancellation that returns seats to the pool; no
-overselling under concurrent requests (see the concurrency test).
+overselling under concurrent requests (see the concurrency test). "Has the event started?" is
+always answered by the database clock.
+
+Security: bad input is a 4xx, never a 500 (a table-driven test checks this). Roles are read from
+the database on every request, so demoting or deleting a user takes effect at once. Login does
+not reveal whether an email is registered: unknown emails cost the same bcrypt time as wrong
+passwords. Registration does say an email is taken, which is the usual trade-off for a sign-up
+form, and the auth rate limit bounds probing. The API also sends helmet headers and has a CORS
+allowlist.
 
 ---
 
@@ -148,7 +171,7 @@ learned, and how you validated its output. Interviewers will ask about this sect
 │   │   ├── bookings/  transactional booking & cancellation
 │   │   ├── db/        pool, plain-SQL migrations, seed
 │   │   └── errors.ts  typed domain errors → HTTP mapping
-│   └── tests/         62 integration specs (incl. concurrency)
+│   └── tests/         124 integration specs (incl. concurrency and races)
 ├── client/            React SPA (Vite + Tailwind v4 + TanStack Query)
 ├── docs/              screenshots, test report
 ├── prompts/           full AI chat history (assessment requirement)

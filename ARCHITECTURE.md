@@ -19,7 +19,7 @@ into three strictly-bounded modules. That is a considered trade-off, not a short
 
 | Concern | Mechanism |
 |---|---|
-| API throughput | Stateless JWT auth → run N replicas behind a load balancer; no sticky sessions |
+| API throughput | JWT auth with no session store → run N replicas behind a load balancer; no sticky sessions (each request does one primary-key user lookup so role changes apply at once) |
 | Overselling under concurrency | Atomic conditional `UPDATE … WHERE seats_available >= n` (row-level lock held only for the transaction); proven by a 20-parallel-bookings test |
 | Search | B-tree indexes on `starts_at`, `category`, `price`; `ILIKE` on name/venue is fine at this scale — the upgrade path is `pg_trgm` or Postgres full-text search, then a search engine |
 | Read load | Event listings are cacheable (CDN/Redis) since they change only on admin writes and bookings |
@@ -57,12 +57,18 @@ PostgreSQL    Constraints as the last line of defence (UNIQUE, CHECK ≥ 0, FKs)
 
 ```sql
 BEGIN;
-  SELECT ... FROM events WHERE id = $1;                 -- price + start time
   UPDATE events SET seats_available = seats_available - $n
-   WHERE id = $1 AND seats_available >= $n;             -- atomic claim; 0 rows ⇒ reject
-  INSERT INTO bookings (user_id, event_id, tickets, total_price) ...;
+   WHERE id = $1 AND starts_at > now()                  -- the database clock decides "started"
+     AND seats_available >= $n;                         -- atomic claim; 0 rows ⇒ reject
+  -- 0 rows? one more SELECT says why: 404, EVENT_STARTED or INSUFFICIENT_SEATS
+  INSERT INTO bookings (user_id, event_id, tickets, total_price)
+  SELECT $user, id, $n, price * $n FROM events WHERE id = $1;  -- NUMERIC, never a float
 COMMIT;  -- any failure rolls back: seats are never lost, bookings never orphaned
 ```
+
+The claim's UPDATE holds the event row lock, so the price read by the INSERT is the price the
+seats were claimed at. Seat inventory (claim, release, add) lives in the `events` module; the
+`bookings` module only calls it.
 
 Cancellation mirrors it with `SELECT … FOR UPDATE` on the booking row, so two concurrent
 cancels of the same booking can never both run — one waits, then fails on `ALREADY_CANCELLED`
@@ -89,17 +95,19 @@ so later price changes must not rewrite booking history.
 
 React 18 + Vite + TypeScript + Tailwind v4. TanStack Query owns server state: every booking,
 cancellation or admin write invalidates the `events`/`bookings` caches so seat counts on screen
-stay honest. Auth state lives in a context hydrated from `/api/auth/me`; routes are guarded
-(admin console requires the admin role). Pure booking rules (`canBook`, `totalPrice`) live in
+stay honest. Auth state lives in a context hydrated from `/api/auth/me`. One `RouteGuard`,
+outside the page-transition tree, decides every redirect (signed out → `/login`, non-admin →
+`/events`). A 401 on any authenticated call clears the token and signs out. Pure booking rules (`canBook`, `totalPrice`) live in
 `lib/events.ts` where they are unit-testable without rendering.
 
 ## Testing strategy
 
 | Layer | Tool | What it proves |
 |---|---|---|
-| API integration (62 tests) | Vitest + Supertest + real Postgres | Every endpoint, every business rule, every error code — against real constraints and transactions |
-| Concurrency | 20 parallel bookings vs 10 seats | The oversell guard works under race conditions, not just in sequence |
-| UI components (8 tests) | Vitest + React Testing Library | Booking button states (sold out / started), ticket stepper clamping, live total |
+| API integration (124 tests) | Vitest + Supertest + real Postgres | Every endpoint, every business rule, every error code — against real constraints and transactions; bad input never yields a 500 |
+| Concurrency | 20 parallel bookings vs 10 seats; 8 parallel cancels; unique-key races | The oversell guard, the cancel lock and the 409 mapping hold under real overlap. Tests hold a lock and wait for the requests to queue on it, so the race happens every run |
+| Clock | API clock skewed 2 h from the database | "Has it started?" is decided by Postgres alone |
+| UI (25 tests) | Vitest + React Testing Library | Booking states, stepper and live total, modal focus trap, route guard, mobile menu, admin console, error states and session expiry |
 | CI | GitHub Actions + Postgres service | The suite is reproducible, not works-on-my-machine |
 
 Integration tests run against a real database rather than mocks because the database behaviour

@@ -67,6 +67,12 @@ const cases: Case[] = [
     Promise.all(Array.from({ length: 6 }, () =>
       request(app).post("/api/auth/register").send({ name: "Race", email: "race@example.com", password: "password-123" }))),
     true],
+  ["create with an unparseable startsAt", () =>
+    request(app).post("/api/events").set("Authorization", asAdmin()).send({ ...eventPayload(), startsAt: "not-a-date" })],
+  ["search with an unparseable dateFrom next to a valid dateTo", () =>
+    request(app).get("/api/events/search?dateFrom=garbage&dateTo=2030-01-01").set("Authorization", asAdmin())],
+  ["search with a non-numeric priceMin next to a priceMax", () =>
+    request(app).get("/api/events/search?priceMin=abc&priceMax=10").set("Authorization", asAdmin())],
   ["booking with the token of a deleted user", async () => {
     const ghost = await createUser();
     await pool.query("DELETE FROM users WHERE id = $1", [ghost.user.id]);

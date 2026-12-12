@@ -6,7 +6,7 @@ import { bookingsService } from "./bookings.service.js";
 
 const bookSchema = z.object({
   tickets: z
-    .number({ invalid_type_error: "Ticket count must be a number" })
+    .number({ error: "Ticket count must be a number" })
     .int("Ticket count must be a whole number")
     .min(1, "You must book at least one ticket")
     .max(INT4_MAX, "Too many tickets")

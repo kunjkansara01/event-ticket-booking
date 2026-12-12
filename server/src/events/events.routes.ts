@@ -29,11 +29,20 @@ const baseEventSchema = z.object({
     .max(INT4_MAX, "Too many seats")
 });
 
-/** Creating an event in the past makes no sense (it could never be booked). */
-const createEventSchema = baseEventSchema.refine((e) => e.startsAt.getTime() > Date.now(), {
-  path: ["startsAt"],
-  message: "Start time must be in the future"
+/**
+ * Creating an event in the past makes no sense (it could never be booked). The rule sits on
+ * the field, after its transform, so it only ever sees a real Date: zod 4 runs object-level
+ * refinements even when a field inside has already failed.
+ */
+const createEventSchema = baseEventSchema.extend({
+  startsAt: isoDate.refine((d) => d.getTime() > Date.now(), "Start time must be in the future")
 });
+
+/** True when both values parsed; object refinements also run on fields that failed. */
+const bothParsed = <T>(a: T | undefined, b: T | undefined, ok: (v: unknown) => boolean) =>
+  ok(a) && ok(b);
+const isDate = (v: unknown) => v instanceof Date && !Number.isNaN(v.getTime());
+const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
 /**
  * Update: any detail except seatsAvailable, which bookings and add-seats own (a PUT would
@@ -44,7 +53,7 @@ const updateEventSchema = baseEventSchema.omit({ seatsAvailable: true }).partial
 
 const addSeatsSchema = z.object({
   seats: z
-    .number({ invalid_type_error: "Seat count must be a number" })
+    .number({ error: "Seat count must be a number" })
     .int("Seat count must be a whole number")
     .min(1, "You must add at least one seat")
     .max(INT4_MAX, "Too many seats")
@@ -67,11 +76,11 @@ const searchSchema = z
     priceMax: z.coerce.number().nonnegative().optional(),
     limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).default(SEARCH_LIMIT_MAX)
   })
-  .refine((f) => !f.dateFrom || !f.dateTo || f.dateFrom <= f.dateTo, {
+  .refine((f) => !bothParsed(f.dateFrom, f.dateTo, isDate) || f.dateFrom! <= f.dateTo!, {
     path: ["dateFrom"],
     message: "dateFrom must not be after dateTo"
   })
-  .refine((f) => f.priceMin === undefined || f.priceMax === undefined || f.priceMin <= f.priceMax, {
+  .refine((f) => !bothParsed(f.priceMin, f.priceMax, isNumber) || f.priceMin! <= f.priceMax!, {
     path: ["priceMin"],
     message: "priceMin must not be above priceMax"
   });
